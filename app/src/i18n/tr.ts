@@ -1,0 +1,208 @@
+import type { ProvisioningIssue } from '../vpn/provisioning';
+import type { VpnErrorCode, VpnPhase } from '../vpn/types';
+
+/**
+ * Turkish UI strings. All user-facing text lives here so an English (or other)
+ * dictionary can be added by implementing the same `Strings` shape.
+ */
+export const tr = {
+  appName: 'Sentinel VPN',
+  tabs: {
+    home: 'Ana Sayfa',
+    servers: 'Sunucular',
+    protection: 'Koruma',
+    settings: 'Ayarlar',
+  },
+  phase: {
+    notConfigured: 'Sunucu yapılandırılmadı',
+    disconnected: 'Bağlı değil',
+    permissionRequired: 'VPN izni gerekli',
+    connecting: 'Bağlanıyor…',
+    connected: 'Tünel aktif',
+    verified: 'Bağlı ve doğrulandı',
+    reconnecting: 'Bağlantı doğrulanamıyor',
+    disconnecting: 'Bağlantı kesiliyor…',
+    failed: 'Bağlantı başarısız',
+  } satisfies Record<VpnPhase, string>,
+  phaseDetail: {
+    notConfigured:
+      'Henüz bir sunucu profili yok. Sunucular sekmesinden kendi WireGuard sunucunu ekle.',
+    disconnected: 'Trafiğin şu an VPN üzerinden geçmiyor.',
+    permissionRequired:
+      'Sistem VPN iznini vermeden tünel kurulamaz. Bağlan’a dokunup izni onayla.',
+    connecting: 'Sunucuyla el sıkışma bekleniyor. Bu aşamada trafik henüz korunmuyor olabilir.',
+    connected:
+      'Tünel kuruldu ve sunucuyla güncel bir el sıkışma var. Tünel içi doğrulama henüz tamamlanmadı.',
+    verified:
+      'Tünel kuruldu, el sıkışma güncel ve sunucu, trafiğinin tünelden geldiğini doğruladı.',
+    reconnecting:
+      'Tünel açık ama son el sıkışma 3 dakikadan eski. Ağ değişmiş veya sunucu yanıt vermiyor olabilir.',
+    disconnecting: 'Tünel kapatılıyor.',
+    failed: 'Tünel kurulamadı. Ayrıntılar aşağıda.',
+  } satisfies Record<VpnPhase, string>,
+  actions: {
+    connect: 'Bağlan',
+    disconnect: 'Bağlantıyı Kes',
+    cancel: 'Vazgeç',
+    retry: 'Tekrar dene',
+    copy: 'Kopyala',
+    copied: 'Kopyalandı',
+    delete: 'Sil',
+    save: 'Kaydet',
+    continue: 'Devam',
+    accept: 'Anladım, devam et',
+    runCheck: 'Şimdi doğrula',
+    openVpnSettings: 'Sistem VPN ayarlarını aç',
+    addServer: 'Sunucu ekle',
+    importProvisioning: 'Sunucu bilgisini içe aktar',
+  },
+  errors: {
+    PERMISSION_DENIED: 'VPN izni verilmedi. Bağlanmak için sistem iznini onaylaman gerekiyor.',
+    NOT_AUTHORIZED:
+      'Bu uygulamanın VPN izni yok veya başka bir VPN uygulaması izni devraldı. Tekrar bağlanmayı dene.',
+    PROFILE_NOT_FOUND: 'Seçili sunucu profili bulunamadı. Sunucular sekmesini kontrol et.',
+    PROFILE_INCOMPLETE: 'Bu profil tamamlanmamış. Önce sunucu bilgisini içe aktar.',
+    INVALID_CONFIG: 'Sunucu yapılandırması geçersiz. Sunucudan yeni bilgi alıp tekrar içe aktar.',
+    KEY_STORE_ERROR:
+      'Cihazdaki şifreli anahtar okunamadı. Profili silip yeniden oluşturman gerekebilir.',
+    DNS_RESOLUTION_FAILURE:
+      'Sunucu adresi çözümlenemedi. İnternet bağlantını ve sunucu adını kontrol et.',
+    TUNNEL_START_FAILED: 'Tünel başlatılamadı. Tekrar dene; sorun sürerse cihazı yeniden başlat.',
+    TUNNEL_STOPPED_EXTERNALLY:
+      'Tünel uygulama dışından kapatıldı (sistem, başka bir VPN uygulaması veya izin iptali).',
+    NETWORK_UNAVAILABLE: 'İnternet bağlantısı yok.',
+    PROBE_UNREACHABLE:
+      'Tünel içi doğrulama noktasına ulaşılamadı. Sunucu çalışmıyor veya trafik tünelden geçmiyor olabilir.',
+    PROBE_MISMATCH:
+      'Doğrulama yanıtı beklenen tünel adresiyle eşleşmedi. Bağlantıyı güvenilir sayma.',
+    PROBE_NOT_CONFIGURED: 'Bu sunucu tünel içi doğrulama noktası sunmuyor.',
+    NATIVE_UNAVAILABLE: 'Bu platformda VPN bileşeni bulunamadı (desteklenmeyen platform veya hatalı derleme).',
+    UNKNOWN: 'Beklenmeyen bir hata oluştu.',
+  } satisfies Record<VpnErrorCode, string>,
+  provisioningIssues: {
+    TOO_LARGE: 'Metin çok uzun; bu bir Sentinel sunucu bilgisi gibi görünmüyor.',
+    NOT_JSON: 'Metin geçerli bir sunucu bilgisi (JSON) değil.',
+    UNSUPPORTED_VERSION: 'Desteklenmeyen sunucu bilgisi sürümü.',
+    BAD_ENDPOINT: 'Sunucu adresi (endpoint) geçersiz.',
+    BAD_SERVER_KEY: 'Sunucu açık anahtarı geçersiz.',
+    BAD_CLIENT_KEY: 'İstemci açık anahtarı geçersiz.',
+    CLIENT_KEY_MISMATCH:
+      'Bu bilgi başka bir cihaz/profil için üretilmiş. Bu profilin açık anahtarıyla yeniden oluştur.',
+    BAD_ADDRESSES: 'Tünel adresleri geçersiz (bir IPv4 /32 ve bir IPv6 /128 olmalı).',
+    BAD_DNS: 'DNS sunucuları geçersiz.',
+    BAD_MTU: 'MTU değeri geçersiz (1280–1420).',
+    BAD_KEEPALIVE: 'Keepalive değeri geçersiz (0–120).',
+    BAD_PROBE: 'Doğrulama noktası yalnızca özel (tünel içi) bir IPv4 adresi olabilir.',
+  } satisfies Record<ProvisioningIssue, string>,
+  home: {
+    selectedServer: 'Sunucu',
+    noServer: 'Sunucu yok',
+    unavailable: 'VPN bileşeni yüklenemedi',
+    protectionLink: 'Koruma ayrıntıları',
+  },
+  servers: {
+    title: 'Sunucular',
+    empty:
+      'Henüz sunucu yok. Sentinel, sahte sunucu listesi göstermez; kendi WireGuard sunucunu ekleyerek başla.',
+    draft: 'Kurulum bekliyor',
+    ready: 'Hazır',
+    active: 'Aktif',
+    nameLabel: 'Profil adı',
+    namePlaceholder: 'ör. Frankfurt test',
+    step1Title: '1. Cihaz anahtarı oluşturuldu',
+    step1Body:
+      'Özel anahtar bu cihazda üretildi ve cihazdan hiç çıkmaz. Aşağıdaki AÇIK anahtarı sunucu yöneticisine ver:',
+    step2Title: '2. Sunucuda komutu çalıştır',
+    step3Title: '3. Sunucunun verdiği bilgiyi yapıştır',
+    pastePlaceholder: '{"v":1,"endpoint":"…"}',
+    ipv6Yes: 'IPv6 tünelden internete çıkıyor',
+    ipv6No: 'IPv6 tünele alınıp engelleniyor (sunucuda IPv6 çıkışı yok)',
+    deleteConfirm: 'Bu profil ve cihazdaki anahtarı silinsin mi? Bu işlem geri alınamaz.',
+    cannotDeleteActive: 'Aktif tünelin profili silinemez. Önce bağlantıyı kes.',
+  },
+  protection: {
+    title: 'Koruma ve Doğrulama',
+    intro:
+      'Burada yalnızca ölçülen değerler gösterilir. Doğrulanamayan her şey açıkça “doğrulanmadı” olarak işaretlenir.',
+    tunnel: 'Sistem tüneli',
+    handshake: 'Son el sıkışma',
+    probe: 'Tünel içi doğrulama',
+    serverEgress: 'Sunucunun bildirdiği çıkış IP’si',
+    rtt: 'Tünel gecikmesi (ölçülen)',
+    traffic: 'Tünel trafiği (bu oturum)',
+    ipv6: 'IPv6 davranışı',
+    dns: 'DNS sunucuları',
+    alwaysOn: 'Her zaman açık VPN (sistem)',
+    lockdown: 'VPN olmadan bağlantıları engelle (sistem)',
+    backend: 'WireGuard sürümü',
+    notVerified: 'Doğrulanmadı',
+    pass: 'Geçti',
+    fail: 'Başarısız',
+    unknown: 'Bilinmiyor',
+    on: 'Açık',
+    off: 'Kapalı',
+    never: 'Henüz yok',
+    secondsAgo: (s: number) => `${s} sn önce`,
+    minutesAgo: (m: number) => `${m} dk önce`,
+    killSwitchTitle: 'Kill switch hakkında dürüst not',
+    killSwitchAndroid:
+      'Android’de tünel düştüğünde trafiği engellemenin tek güvenilir yolu sistemdeki “Her zaman açık VPN” ve “VPN olmadan bağlantıları engelle” seçenekleridir. Uygulama bunları kendisi açamaz; aşağıdaki düğmeyle ayarlara gidebilirsin.',
+    killSwitchIos:
+      'iOS’ta tünel düştüğünde koruma davranışı sistem tarafından yönetilir ve henüz bu uygulamada gerçek cihazda doğrulanmamıştır.',
+    egressNote:
+      'Not: Çıkış IP’si sunucunun kendi bildirdiği değerdir. Bağımsız bir dış ölçüm noktası sonraki sürümde eklenecek.',
+    notConnected: 'Doğrulama için önce bağlan.',
+  },
+  settings: {
+    title: 'Ayarlar',
+    privacy: 'Gizlilik özeti',
+    privacyReview: 'Gizlilik özetini yeniden göster',
+    version: 'Sürüm',
+    noTelemetry:
+      'Bu uygulama reklam, analitik veya hata raporlama SDK’sı içermez. Hiçbir kullanım verisi gönderilmez.',
+    dataLocation:
+      'Profiller ve şifreli anahtarlar yalnızca bu cihazda saklanır ve sistem yedeklerine dahil edilmez.',
+  },
+  onboarding: {
+    title: 'Başlamadan önce',
+    points: [
+      {
+        title: 'VPN neyi korur?',
+        body: 'Bağlıyken cihazının internet trafiği şifreli bir WireGuard tüneliyle senin seçtiğin sunucuya gider. Yerel ağdaki (ör. kafe Wi-Fi’ı) kişiler ve internet sağlayıcın trafiğinin içeriğini ve hedeflerini göremez.',
+      },
+      {
+        title: 'Sunucu operatörü neyi görebilir?',
+        body: 'Sunucuyu işleten taraf, trafiğinin hangi adreslere gittiğini teknik olarak görebilir (HTTPS içeriğini göremez). Bu yüzden yalnızca güvendiğin bir sunucu kullan.',
+      },
+      {
+        title: 'Hangi veriler tutulur?',
+        body: 'Uygulama hiçbir kullanım verisi göndermez. Sunucu tarafında WireGuard, bağlı cihazın son IP adresini bellekte tutar; Sentinel sunucu betikleri trafik ve DNS kaydı tutmayacak şekilde yapılandırılır.',
+      },
+      {
+        title: 'VPN neyi korumaz?',
+        body: 'Çerezler, oturum açtığın hesaplar, kötü amaçlı yazılımlar ve ele geçirilmiş bir cihaz VPN ile korunmaz.',
+      },
+      {
+        title: 'Nasıl kapatırım?',
+        body: 'Ana sayfadaki “Bağlantıyı Kes” düğmesiyle veya sistemin VPN ayarlarından istediğin an kapatabilirsin.',
+      },
+    ],
+  },
+  units: {
+    bytes: (n: number) => {
+      if (n < 1024) {
+        return `${n} B`;
+      }
+      if (n < 1024 * 1024) {
+        return `${(n / 1024).toFixed(1)} KB`;
+      }
+      if (n < 1024 * 1024 * 1024) {
+        return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+      }
+      return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    },
+    ms: (n: number) => `${Math.round(n)} ms`,
+  },
+};
+
+export type Strings = typeof tr;

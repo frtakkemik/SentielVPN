@@ -1,0 +1,9 @@
+# Normalize text files; scripts that run on Linux/macOS must keep LF.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.nft text eol=lf
+*.service text eol=lf
+app/android/gradlew text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf

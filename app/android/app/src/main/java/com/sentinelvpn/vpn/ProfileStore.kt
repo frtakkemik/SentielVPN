@@ -1,0 +1,146 @@
+package com.sentinelvpn.vpn
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Base64
+import com.wireguard.crypto.Key
+import com.wireguard.crypto.KeyPair
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** Public, non-secret profile data. The private key is stored separately and encrypted. */
+data class StoredProfile(
+  val id: String,
+  val name: String,
+  val publicKey: String,
+  val doc: Provisioning.Doc?,
+) {
+  val complete: Boolean get() = doc != null
+}
+
+/**
+ * Persists profiles in app-private SharedPreferences (excluded from backup).
+ * All access is synchronized; profile counts are tiny so whole-list rewrites are fine.
+ */
+class ProfileStore(context: Context) {
+  private val prefs: SharedPreferences =
+    context.applicationContext.getSharedPreferences("sentinel_profiles", Context.MODE_PRIVATE)
+  private val keys: SharedPreferences =
+    context.applicationContext.getSharedPreferences("sentinel_keys", Context.MODE_PRIVATE)
+
+  @Synchronized
+  fun list(): List<StoredProfile> {
+    val raw = prefs.getString(KEY_PROFILES, null) ?: return emptyList()
+    val arr = JSONArray(raw)
+    return (0 until arr.length()).mapNotNull { i -> decode(arr.getJSONObject(i)) }
+  }
+
+  @Synchronized
+  fun get(id: String): StoredProfile? = list().firstOrNull { it.id == id }
+
+  /** Generates a fresh key pair on-device. Only the public half ever leaves this class. */
+  @Synchronized
+  fun createDraft(name: String): StoredProfile {
+    val cleanName = name.trim().take(40).ifEmpty { "Sunucu" }
+    val id = UUID.randomUUID().toString()
+    val pair = KeyPair()
+    val privateBytes = pair.privateKey.bytes
+    try {
+      val sealed = KeyVault.seal(privateBytes, id)
+      keys.edit().putString(id, Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
+    } finally {
+      privateBytes.fill(0)
+    }
+    val profile = StoredProfile(id, cleanName, pair.publicKey.toBase64(), null)
+    save(list() + profile)
+    return profile
+  }
+
+  @Synchronized
+  fun complete(id: String, provisioningJson: String): StoredProfile {
+    val existing = get(id) ?: throw VpnException(VpnErrors.PROFILE_NOT_FOUND)
+    val doc = try {
+      Provisioning.parse(provisioningJson, existing.publicKey)
+    } catch (e: Provisioning.InvalidProvisioning) {
+      throw VpnException(VpnErrors.INVALID_CONFIG, e.issue)
+    }
+    val updated = existing.copy(doc = doc)
+    save(list().map { if (it.id == id) updated else it })
+    return updated
+  }
+
+  @Synchronized
+  fun delete(id: String) {
+    save(list().filterNot { it.id == id })
+    keys.edit().remove(id).commit()
+    if (lastProfileId() == id) setLastProfileId(null)
+  }
+
+  /** Decrypts the private key for immediate use by the tunnel; callers must not retain or log it. */
+  @Synchronized
+  fun privateKey(id: String): Key {
+    val b64 = keys.getString(id, null) ?: throw VpnException(VpnErrors.KEY_STORE_ERROR, "missing key")
+    val raw = KeyVault.open(Base64.decode(b64, Base64.NO_WRAP), id)
+    try {
+      return Key.fromBytes(raw)
+    } finally {
+      raw.fill(0)
+    }
+  }
+
+  fun lastProfileId(): String? = prefs.getString(KEY_LAST, null)
+
+  fun setLastProfileId(id: String?) {
+    prefs.edit().apply { if (id == null) remove(KEY_LAST) else putString(KEY_LAST, id) }.apply()
+  }
+
+  fun privacyAccepted(): Boolean = prefs.getBoolean(KEY_PRIVACY, false)
+
+  fun setPrivacyAccepted(accepted: Boolean) {
+    prefs.edit().putBoolean(KEY_PRIVACY, accepted).apply()
+  }
+
+  private fun save(profiles: List<StoredProfile>) {
+    val arr = JSONArray()
+    profiles.forEach { arr.put(encode(it)) }
+    prefs.edit().putString(KEY_PROFILES, arr.toString()).commit()
+  }
+
+  private fun encode(p: StoredProfile): JSONObject = JSONObject().apply {
+    put("id", p.id)
+    put("name", p.name)
+    put("publicKey", p.publicKey)
+    // Re-serialize the validated document; it is re-validated on every load.
+    p.doc?.let { d ->
+      put("doc", JSONObject().apply {
+        put("v", 1)
+        put("endpoint", d.endpoint.toEndpointString())
+        put("serverPublicKey", d.serverPublicKey)
+        put("clientPublicKey", d.clientPublicKey)
+        put("addresses", JSONArray(d.addresses))
+        put("ipv6Egress", d.ipv6Egress)
+        put("dns", JSONArray(d.dns))
+        put("mtu", d.mtu)
+        put("persistentKeepalive", d.persistentKeepalive)
+        d.probe?.let { put("probe", it.toEndpointString()) }
+      })
+    }
+  }
+
+  private fun decode(o: JSONObject): StoredProfile? {
+    val id = o.optString("id").ifEmpty { return null }
+    val publicKey = o.optString("publicKey")
+    val doc = o.optJSONObject("doc")?.let {
+      // Fail closed: a tampered/corrupted stored document makes the profile incomplete.
+      runCatching { Provisioning.parse(it.toString(), publicKey) }.getOrNull()
+    }
+    return StoredProfile(id, o.optString("name"), publicKey, doc)
+  }
+
+  private companion object {
+    const val KEY_PROFILES = "profiles_v1"
+    const val KEY_LAST = "last_profile_id"
+    const val KEY_PRIVACY = "privacy_accepted_v1"
+  }
+}

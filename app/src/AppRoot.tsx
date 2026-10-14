@@ -1,0 +1,135 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { strings } from './i18n';
+import { HomeScreen } from './screens/HomeScreen';
+import { OnboardingScreen } from './screens/OnboardingScreen';
+import { ProtectionScreen } from './screens/ProtectionScreen';
+import { ServersScreen } from './screens/ServersScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+import { colors, font, minTouch, spacing } from './ui/theme';
+import { createVpnProvider, type VpnProvider } from './vpn/VpnProvider';
+import { VpnProviderRoot } from './vpn/VpnContext';
+
+type Tab = 'home' | 'servers' | 'protection' | 'settings';
+const TABS: Tab[] = ['home', 'servers', 'protection', 'settings'];
+
+// Navigation is a 4-tab state switch; a navigation library would add native
+// dependencies (supply-chain surface) without adding value at this size.
+function TabBar({ current, onChange }: { current: Tab; onChange: (t: Tab) => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]} accessibilityRole="tablist">
+      {TABS.map(tab => {
+        const selected = tab === current;
+        return (
+          <Pressable
+            key={tab}
+            onPress={() => onChange(tab)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            style={styles.tab}>
+            <Text style={[styles.tabLabel, selected && styles.tabLabelSelected]}>
+              {strings.tabs[tab]}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function Shell({ provider }: { provider: VpnProvider }) {
+  const [tab, setTab] = useState<Tab>('home');
+  const [privacyAccepted, setPrivacyAccepted] = useState<boolean | null>(null);
+  const [showPrivacy, setShowPrivacy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    provider
+      .getPrivacyAccepted()
+      .then(v => alive && setPrivacyAccepted(v))
+      .catch(() => alive && setPrivacyAccepted(false));
+    return () => {
+      alive = false;
+    };
+  }, [provider]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showPrivacy) {
+        setShowPrivacy(false);
+        return true;
+      }
+      if (tab !== 'home') {
+        setTab('home');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [tab, showPrivacy]);
+
+  if (privacyAccepted === null) {
+    return <View style={styles.fill} />;
+  }
+
+  if (!privacyAccepted || showPrivacy) {
+    return (
+      <OnboardingScreen
+        onAccept={() => {
+          setShowPrivacy(false);
+          setPrivacyAccepted(true);
+          // Persisting may fail on an unavailable native layer; the summary then simply shows again.
+          provider.setPrivacyAccepted(true).catch(() => {});
+        }}
+      />
+    );
+  }
+
+  return (
+    <View style={styles.fill}>
+      <View style={styles.fill}>
+        {tab === 'home' ? (
+          <HomeScreen
+            onOpenProtection={() => setTab('protection')}
+            onOpenServers={() => setTab('servers')}
+          />
+        ) : null}
+        {tab === 'servers' ? <ServersScreen /> : null}
+        {tab === 'protection' ? <ProtectionScreen /> : null}
+        {tab === 'settings' ? <SettingsScreen onShowPrivacy={() => setShowPrivacy(true)} /> : null}
+      </View>
+      <TabBar current={tab} onChange={setTab} />
+    </View>
+  );
+}
+
+export function AppRoot({ provider: injected }: { provider?: VpnProvider }) {
+  const provider = useMemo(() => injected ?? createVpnProvider(), [injected]);
+  return (
+    <SafeAreaProvider>
+      <StatusBar barStyle="light-content" />
+      <VpnProviderRoot provider={provider}>
+        <View style={styles.root}>
+          <Shell provider={provider} />
+        </View>
+      </VpnProviderRoot>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  fill: { flex: 1, backgroundColor: colors.bg },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.xs,
+  },
+  tab: { flex: 1, minHeight: minTouch, alignItems: 'center', justifyContent: 'center' },
+  tabLabel: { color: colors.textMuted, fontSize: font.small, fontWeight: '500' },
+  tabLabelSelected: { color: colors.accent, fontWeight: '700' },
+});

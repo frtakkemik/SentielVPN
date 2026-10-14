@@ -1,0 +1,99 @@
+/**
+ * TurboModule contract between the React Native UI and the native VPN layer.
+ *
+ * Security boundary: nothing in this file may carry private keys, preshared keys
+ * or full WireGuard configurations. JS only ever sees profile metadata, public
+ * keys, tunnel state and measured diagnostics. Native code is the source of truth
+ * and validates every input it receives from JS.
+ *
+ * Codegen note: optional/nullable values are encoded as '' (strings) or 0
+ * (numbers) because they cross into Kotlin/ObjC++ as plain maps; the JS side
+ * validates and normalizes them in `src/vpn/nativeGuards.ts`.
+ */
+import type { CodegenTypes, TurboModule } from 'react-native';
+import { TurboModuleRegistry } from 'react-native';
+
+export type NativeTunnelStatus = {
+  /** Monotonic per-process sequence number; lets JS drop stale events. */
+  seq: number;
+  /** 'down' | 'connecting' | 'up' | 'disconnecting' */
+  tunnel: string;
+  /** Profile id of the active/target tunnel, '' when none. */
+  activeProfileId: string;
+  /** Stable machine-readable error code, '' when none. */
+  errorCode: string;
+};
+
+export type NativeProfile = {
+  id: string;
+  name: string;
+  /** Client public key (safe to display and copy). */
+  publicKey: string;
+  /** false until the server provisioning data has been imported. */
+  complete: boolean;
+  /** 'host:port', '' for drafts. */
+  endpoint: string;
+  addresses: string[];
+  dns: string[];
+  ipv6Egress: boolean;
+  /** true when the server advertised an in-tunnel verification probe. */
+  hasProbe: boolean;
+};
+
+export type NativeDiagnostics = {
+  tunnel: string;
+  activeProfileId: string;
+  /** Epoch ms of the last completed WireGuard handshake, 0 if none yet. */
+  lastHandshakeEpochMs: number;
+  rxBytes: number;
+  txBytes: number;
+  /** 'on' | 'off' | 'unknown' — OS always-on VPN for this app. */
+  alwaysOn: string;
+  /** 'on' | 'off' | 'unknown' — OS "block connections without VPN". */
+  lockdown: string;
+  backendVersion: string;
+  /** 'android' | 'ios' */
+  platform: string;
+};
+
+export type NativeProbeResult = {
+  ok: boolean;
+  /** Stable error code when ok is false, '' otherwise. */
+  errorCode: string;
+  /** Tunnel IPv4 the server saw this request coming from. */
+  clientTunnelIp: string;
+  /** Public egress IPv4 the *server* reports for itself ('' if not configured). */
+  serverEgressIpv4: string;
+  serverEgressIpv6: string;
+  /** Round-trip time of the probe through the tunnel, measured natively. */
+  rttMs: number;
+  checkedAtEpochMs: number;
+};
+
+export interface Spec extends TurboModule {
+  readonly onStatusChanged: CodegenTypes.EventEmitter<NativeTunnelStatus>;
+
+  getStatus(): Promise<NativeTunnelStatus>;
+  listProfiles(): Promise<NativeProfile[]>;
+  /** Generates a new key pair natively and returns a draft profile (public key only). */
+  createDraftProfile(name: string): Promise<NativeProfile>;
+  /** Imports server provisioning JSON (contains no secrets) into a draft. */
+  completeProfile(id: string, provisioningJson: string): Promise<NativeProfile>;
+  deleteProfile(id: string): Promise<void>;
+
+  /** Resolves true when the OS VPN permission is (or becomes) granted. */
+  requestPermission(): Promise<boolean>;
+  connect(profileId: string): Promise<void>;
+  disconnect(): Promise<void>;
+
+  getDiagnostics(): Promise<NativeDiagnostics>;
+  runTunnelProbe(): Promise<NativeProbeResult>;
+  openSystemVpnSettings(): void;
+  /** Copies a profile's PUBLIC key; native looks it up so JS cannot misuse this as a generic clipboard writer. */
+  copyPublicKey(profileId: string): Promise<void>;
+
+  getPrivacyAccepted(): Promise<boolean>;
+  setPrivacyAccepted(accepted: boolean): Promise<void>;
+}
+
+export default TurboModuleRegistry.get<Spec>('SentinelVpn');

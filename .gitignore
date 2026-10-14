@@ -1,0 +1,33 @@
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+!app/android/app/debug.keystore
+*.p12
+*.p8
+*.mobileprovision
+*.pem
+*.key
+server.env
+gradle.properties.local
+
+# Local tooling
+local.properties
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Build outputs
+node_modules/
+build/
+.gradle/
+.cxx/
+.kotlin/
+*.apk
+*.aab
+*.ipa
+coverage/

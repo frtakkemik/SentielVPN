@@ -1,0 +1,200 @@
+package com.sentinelvpn.vpn
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.provider.Settings
+import com.facebook.react.bridge.ActivityEventListener
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.WritableMap
+import com.sentinelvpn.vpn.specs.NativeSentinelVpnSpec
+
+/**
+ * TurboModule bridge. Thin by design: validation, key handling and tunnel
+ * control live in [ProfileStore] / [TunnelController]. Nothing secret is ever
+ * written into a map that goes to JS.
+ */
+class SentinelVpnModule(private val ctx: ReactApplicationContext) :
+  NativeSentinelVpnSpec(ctx), ActivityEventListener {
+
+  private var pendingPermission: Promise? = null
+  private val statusListener: (TunnelController.Status) -> Unit = { emitOnStatusChanged(statusMap(it)) }
+
+  init {
+    TunnelController.init(ctx)
+    ctx.addActivityEventListener(this)
+    TunnelController.addListener(statusListener)
+  }
+
+  override fun invalidate() {
+    TunnelController.removeListener(statusListener)
+    ctx.removeActivityEventListener(this)
+    pendingPermission?.reject(VpnErrors.PERMISSION_DENIED, "module invalidated")
+    pendingPermission = null
+    super.invalidate()
+  }
+
+  private val store get() = TunnelController.store
+
+  override fun getStatus(promise: Promise) {
+    promise.resolve(statusMap(TunnelController.status))
+  }
+
+  override fun listProfiles(promise: Promise) = guard(promise) {
+    val arr = Arguments.createArray()
+    store.list().forEach { arr.pushMap(profileMap(it)) }
+    promise.resolve(arr)
+  }
+
+  override fun createDraftProfile(name: String, promise: Promise) = guard(promise) {
+    promise.resolve(profileMap(store.createDraft(name)))
+  }
+
+  override fun completeProfile(id: String, provisioningJson: String, promise: Promise) = guard(promise) {
+    promise.resolve(profileMap(store.complete(id, provisioningJson)))
+  }
+
+  override fun deleteProfile(id: String, promise: Promise) = guard(promise) {
+    val st = TunnelController.status
+    if (st.activeProfileId == id && st.tunnel != "down") {
+      throw VpnException(VpnErrors.UNKNOWN, "profile in use")
+    }
+    store.delete(id)
+    promise.resolve(null)
+  }
+
+  override fun requestPermission(promise: Promise) {
+    val intent = VpnService.prepare(ctx)
+    if (intent == null) {
+      promise.resolve(true)
+      return
+    }
+    val activity = ctx.currentActivity
+    if (activity == null || pendingPermission != null) {
+      promise.resolve(false)
+      return
+    }
+    pendingPermission = promise
+    try {
+      activity.startActivityForResult(intent, REQUEST_VPN_PERMISSION)
+    } catch (e: Exception) {
+      pendingPermission = null
+      promise.resolve(false)
+    }
+  }
+
+  override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode != REQUEST_VPN_PERMISSION) return
+    val p = pendingPermission ?: return
+    pendingPermission = null
+    p.resolve(resultCode == Activity.RESULT_OK)
+  }
+
+  override fun onNewIntent(intent: Intent) = Unit
+
+  override fun connect(profileId: String, promise: Promise) {
+    TunnelController.connect(profileId) { err ->
+      if (err == null) promise.resolve(null) else promise.reject(err.code, err.code)
+    }
+  }
+
+  override fun disconnect(promise: Promise) {
+    TunnelController.disconnect { err ->
+      if (err == null) promise.resolve(null) else promise.reject(err.code, err.code)
+    }
+  }
+
+  override fun getDiagnostics(promise: Promise) {
+    TunnelController.diagnostics { d ->
+      promise.resolve(
+        Arguments.createMap().apply {
+          putString("tunnel", d.tunnel)
+          putString("activeProfileId", d.activeProfileId)
+          putDouble("lastHandshakeEpochMs", d.lastHandshakeEpochMs.toDouble())
+          putDouble("rxBytes", d.rxBytes.toDouble())
+          putDouble("txBytes", d.txBytes.toDouble())
+          putString("alwaysOn", d.alwaysOn)
+          putString("lockdown", d.lockdown)
+          putString("backendVersion", d.backendVersion)
+          putString("platform", "android")
+        },
+      )
+    }
+  }
+
+  override fun runTunnelProbe(promise: Promise) {
+    TunnelController.probe { r ->
+      promise.resolve(
+        Arguments.createMap().apply {
+          putBoolean("ok", r.ok)
+          putString("errorCode", r.errorCode)
+          putString("clientTunnelIp", r.clientTunnelIp)
+          putString("serverEgressIpv4", r.serverEgressIpv4)
+          putString("serverEgressIpv6", r.serverEgressIpv6)
+          putDouble("rttMs", r.rttMs)
+          putDouble("checkedAtEpochMs", r.checkedAtEpochMs.toDouble())
+        },
+      )
+    }
+  }
+
+  override fun openSystemVpnSettings() {
+    val intent = Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(intent) }
+  }
+
+  override fun copyPublicKey(profileId: String, promise: Promise) = guard(promise) {
+    val profile = store.get(profileId) ?: throw VpnException(VpnErrors.PROFILE_NOT_FOUND)
+    val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("WireGuard public key", profile.publicKey))
+    promise.resolve(null)
+  }
+
+  override fun getPrivacyAccepted(promise: Promise) {
+    promise.resolve(store.privacyAccepted())
+  }
+
+  override fun setPrivacyAccepted(accepted: Boolean, promise: Promise) {
+    store.setPrivacyAccepted(accepted)
+    promise.resolve(null)
+  }
+
+  private inline fun guard(promise: Promise, block: () -> Unit) {
+    try {
+      block()
+    } catch (e: VpnException) {
+      promise.reject(e.code, e.code)
+    } catch (e: Exception) {
+      promise.reject(VpnErrors.UNKNOWN, VpnErrors.UNKNOWN)
+    }
+  }
+
+  private fun statusMap(s: TunnelController.Status): WritableMap = Arguments.createMap().apply {
+    putDouble("seq", s.seq.toDouble())
+    putString("tunnel", s.tunnel)
+    putString("activeProfileId", s.activeProfileId)
+    putString("errorCode", s.errorCode)
+  }
+
+  private fun profileMap(p: StoredProfile): WritableMap = Arguments.createMap().apply {
+    putString("id", p.id)
+    putString("name", p.name)
+    putString("publicKey", p.publicKey)
+    putBoolean("complete", p.complete)
+    putString("endpoint", p.doc?.endpoint?.toEndpointString() ?: "")
+    putArray("addresses", Arguments.fromList(p.doc?.addresses ?: emptyList<String>()))
+    putArray("dns", Arguments.fromList(p.doc?.dns ?: emptyList<String>()))
+    putBoolean("ipv6Egress", p.doc?.ipv6Egress ?: false)
+    putBoolean("hasProbe", p.doc?.probe != null)
+  }
+
+  companion object {
+    const val NAME = NativeSentinelVpnSpec.NAME
+    private const val REQUEST_VPN_PERMISSION = 0x5e17
+  }
+}

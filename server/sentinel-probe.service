@@ -1,0 +1,29 @@
+[Unit]
+Description=Sentinel in-tunnel verification probe
+After=wg-quick@wg0.service
+Requires=wg-quick@wg0.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/sentinel/sentinel-probe.py
+Restart=on-failure
+RestartSec=3
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadOnlyPaths=/etc/sentinel/server.env
+StandardOutput=null
+
+[Install]
+WantedBy=multi-user.target

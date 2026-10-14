@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+# Sentinel VPN — single test server setup (Ubuntu 24.04 LTS / Debian 12).
+#
+# Idempotent: safe to re-run. It never deletes existing peers or keys.
+# It DOES replace the firewall ruleset, so it applies it with an automatic
+# rollback: if you do not confirm within 60 seconds (e.g. because SSH was cut),
+# the previous ruleset is restored.
+#
+# Usage (as root):
+#   PUBLIC_ENDPOINT=vpn.example.net PUBLIC_IPV4=203.0.113.10 ./setup-server.sh
+# Optional: WAN_IF=eth0 WG_PORT=51820 SSH_PORT=22 ENABLE_IPV6=auto|0|1 PROBE_PORT=8787 MTU=1280
+set -euo pipefail
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+info() { echo "==> $*"; }
+
+[[ $EUID -eq 0 ]] || die "run as root"
+. /etc/os-release
+[[ "${ID}" == "ubuntu" || "${ID}" == "debian" ]] || die "tested on Ubuntu 24.04 / Debian 12 only (found ${ID})"
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CONF_DIR=/etc/sentinel
+ENV_FILE=$CONF_DIR/server.env
+
+# ---------- configuration (persisted so sentinel-peer can read it) ----------
+if [[ -f $ENV_FILE ]]; then
+  info "loading existing $ENV_FILE (env vars override)"
+  # shellcheck disable=SC1090
+  set -a; . "$ENV_FILE"; set +a
+fi
+
+WAN_IF=${WAN_IF:-$(ip -4 route show default | awk '{print $5; exit}')}
+WG_PORT=${WG_PORT:-51820}
+SSH_PORT=${SSH_PORT:-22}
+PROBE_PORT=${PROBE_PORT:-8787}
+MTU=${MTU:-1280}
+ENABLE_IPV6=${ENABLE_IPV6:-auto}
+PUBLIC_ENDPOINT=${PUBLIC_ENDPOINT:-}
+PUBLIC_IPV4=${PUBLIC_IPV4:-}
+PUBLIC_IPV6=${PUBLIC_IPV6:-}
+
+# Fixed tunnel addressing for format v1 (documented in server/README.md).
+WG_IF=wg0
+WG_NET4=10.66.66.0/24
+WG_GW4=10.66.66.1
+WG_NET6=fd66:66:66::/64
+WG_GW6=fd66:66:66::1
+
+[[ -n $WAN_IF ]] || die "could not detect WAN interface; set WAN_IF"
+ip link show "$WAN_IF" >/dev/null 2>&1 || die "WAN_IF=$WAN_IF does not exist"
+[[ -n $PUBLIC_ENDPOINT ]] || die "set PUBLIC_ENDPOINT (DNS name or public IP clients connect to)"
+[[ $WG_PORT =~ ^[0-9]+$ && $SSH_PORT =~ ^[0-9]+$ && $PROBE_PORT =~ ^[0-9]+$ ]] || die "ports must be numeric"
+(( MTU >= 1280 && MTU <= 1420 )) || die "MTU must be 1280..1420"
+
+if [[ -z $PUBLIC_IPV4 ]]; then
+  # Never ask a third-party "what is my IP" service; use the interface address if it is public.
+  cand=$(ip -4 -o addr show dev "$WAN_IF" scope global | awk '{print $4}' | cut -d/ -f1 | head -1)
+  if [[ -n $cand && ! $cand =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.) ]]; then
+    PUBLIC_IPV4=$cand
+  else
+    die "WAN address is private/NATed; set PUBLIC_IPV4 explicitly"
+  fi
+fi
+
+if [[ $ENABLE_IPV6 == auto ]]; then
+  if ip -6 -o addr show dev "$WAN_IF" scope global | grep -q inet6 && ip -6 route show default | grep -q .; then
+    ENABLE_IPV6=1
+  else
+    ENABLE_IPV6=0
+  fi
+fi
+if [[ $ENABLE_IPV6 == 1 && -z $PUBLIC_IPV6 ]]; then
+  PUBLIC_IPV6=$(ip -6 -o addr show dev "$WAN_IF" scope global | awk '{print $4}' | cut -d/ -f1 | head -1)
+fi
+
+install -d -m 0755 $CONF_DIR
+umask 077
+cat > "$ENV_FILE" <<EOF
+WAN_IF=$WAN_IF
+WG_PORT=$WG_PORT
+SSH_PORT=$SSH_PORT
+PROBE_PORT=$PROBE_PORT
+MTU=$MTU
+ENABLE_IPV6=$ENABLE_IPV6
+PUBLIC_ENDPOINT=$PUBLIC_ENDPOINT
+PUBLIC_IPV4=$PUBLIC_IPV4
+PUBLIC_IPV6=$PUBLIC_IPV6
+EOF
+chmod 0644 "$ENV_FILE"   # contains no secrets; read by the probe service
+umask 022
+
+info "WAN=$WAN_IF endpoint=$PUBLIC_ENDPOINT:$WG_PORT ipv4=$PUBLIC_IPV4 ipv6=$ENABLE_IPV6 ssh=$SSH_PORT"
+
+# ---------- packages ----------
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+  die "ufw is active. Disable it (ufw disable) so the nftables ruleset below is the only firewall."
+fi
+info "installing packages"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq wireguard-tools nftables unbound python3 unattended-upgrades >/dev/null
+
+# ---------- kernel forwarding ----------
+cat > /etc/sysctl.d/90-sentinel.conf <<EOF
+net.ipv4.ip_forward = 1
+net.ipv6.conf.all.forwarding = $ENABLE_IPV6
+EOF
+sysctl -q --system
+
+# ---------- WireGuard ----------
+install -d -m 0700 /etc/wireguard
+if [[ ! -f /etc/wireguard/$WG_IF.key ]]; then
+  info "generating server key"
+  (umask 077; wg genkey > /etc/wireguard/$WG_IF.key)
+fi
+wg pubkey < /etc/wireguard/$WG_IF.key > /etc/wireguard/$WG_IF.pub
+chmod 0644 /etc/wireguard/$WG_IF.pub
+
+ADDR="$WG_GW4/24"
+[[ $ENABLE_IPV6 == 1 ]] && ADDR="$ADDR, $WG_GW6/64"
+
+if [[ ! -f /etc/wireguard/$WG_IF.conf ]]; then
+  info "writing /etc/wireguard/$WG_IF.conf"
+  (umask 077; cat > /etc/wireguard/$WG_IF.conf <<EOF
+# Managed by Sentinel. Peers are added/removed with sentinel-peer (wg set + wg-quick save).
+[Interface]
+Address = $ADDR
+ListenPort = $WG_PORT
+MTU = $MTU
+PostUp = wg set %i private-key /etc/wireguard/%i.key
+EOF
+)
+else
+  info "$WG_IF.conf exists; keeping peers, updating interface addressing"
+  sed -i "s|^Address = .*|Address = $ADDR|; s|^ListenPort = .*|ListenPort = $WG_PORT|; s|^MTU = .*|MTU = $MTU|" /etc/wireguard/$WG_IF.conf
+fi
+install -d -m 0700 $CONF_DIR/peers
+[[ -f $CONF_DIR/peers.tsv ]] || (umask 077; printf 'public_key\tlabel\tipv4\tipv6\tcreated_utc\n' > $CONF_DIR/peers.tsv)
+
+# ---------- DNS resolver (in-tunnel only, no query logs) ----------
+info "configuring unbound"
+UNBOUND_IF="    interface: $WG_GW4"
+UNBOUND_ACL="    access-control: $WG_NET4 allow"
+if [[ $ENABLE_IPV6 == 1 ]]; then
+  UNBOUND_IF="$UNBOUND_IF
+    interface: $WG_GW6"
+  UNBOUND_ACL="$UNBOUND_ACL
+    access-control: $WG_NET6 allow"
+fi
+cat > /etc/unbound/unbound.conf.d/sentinel.conf <<EOF
+# Resolver for VPN clients only. Privacy: no query or reply logging.
+server:
+$UNBOUND_IF
+    interface-automatic: no
+    ip-freebind: yes
+    access-control: 0.0.0.0/0 refuse
+    access-control: ::/0 refuse
+$UNBOUND_ACL
+    verbosity: 0
+    log-queries: no
+    log-replies: no
+    log-local-actions: no
+    log-servfail: no
+    hide-identity: yes
+    hide-version: yes
+    qname-minimisation: yes
+    harden-glue: yes
+    harden-dnssec-stripped: yes
+    use-caps-for-id: yes
+    prefetch: yes
+EOF
+# ip-freebind lets unbound start before wg0 has its address.
+unbound-checkconf >/dev/null
+
+# ---------- journald: RAM only, short retention ----------
+install -d /etc/systemd/journald.conf.d
+cat > /etc/systemd/journald.conf.d/90-sentinel.conf <<'EOF'
+# Operational logs live in RAM only and are lost on reboot. Nothing in this
+# setup logs client destinations or DNS queries; this limits what any other
+# component (sshd, kernel) leaves behind.
+[Journal]
+Storage=volatile
+RuntimeMaxUse=64M
+MaxRetentionSec=2day
+EOF
+systemctl restart systemd-journald
+
+# ---------- probe service ----------
+info "installing probe service"
+install -d -m 0755 /usr/local/lib/sentinel
+install -m 0755 "$SCRIPT_DIR/sentinel-probe.py" /usr/local/lib/sentinel/sentinel-probe.py
+install -m 0755 "$SCRIPT_DIR/sentinel-peer.sh" /usr/local/sbin/sentinel-peer
+install -m 0644 "$SCRIPT_DIR/sentinel-probe.service" /etc/systemd/system/sentinel-probe.service
+
+# ---------- firewall with automatic rollback ----------
+info "rendering nftables ruleset"
+RULES=$(mktemp)
+V6_FORWARD=""
+V6_NAT=""
+if [[ $ENABLE_IPV6 == 1 ]]; then
+  V6_FORWARD="iifname \"$WG_IF\" oifname \"$WAN_IF\" ip6 saddr $WG_NET6 ip6 daddr != @blocked6 accept"
+  V6_NAT="oifname \"$WAN_IF\" ip6 saddr $WG_NET6 masquerade"
+fi
+sed -e "s|@WAN_IF@|$WAN_IF|g" -e "s|@WG_IF@|$WG_IF|g" -e "s|@WG_PORT@|$WG_PORT|g" \
+    -e "s|@SSH_PORT@|$SSH_PORT|g" -e "s|@PROBE_PORT@|$PROBE_PORT|g" \
+    -e "s|@WG_NET4@|$WG_NET4|g" -e "s|@WG_NET6@|$WG_NET6|g" \
+    -e "s|@WG_GW4@|$WG_GW4|g" \
+    -e "s|@V6_FORWARD@|$V6_FORWARD|g" -e "s|@V6_NAT@|$V6_NAT|g" \
+    "$SCRIPT_DIR/nftables-sentinel.nft" > "$RULES"
+nft -c -f "$RULES" || die "rendered ruleset failed validation; nothing applied"
+
+BACKUP=/root/nftables.before-sentinel.$(date -u +%Y%m%dT%H%M%SZ).nft
+nft list ruleset > "$BACKUP"
+info "previous ruleset saved to $BACKUP"
+
+nft -f "$RULES"
+# Rollback timer runs independently of this SSH session.
+ROLLBACK_UNIT="sentinel-fw-rollback-$$"
+systemd-run --quiet --unit="$ROLLBACK_UNIT" --on-active=60 /bin/sh -c "nft flush ruleset && nft -f $BACKUP"
+echo
+echo ">>> Firewall applied. Open a NEW SSH session to confirm you still have access."
+echo ">>> Type 'yes' within 60 seconds to keep it; otherwise it is rolled back automatically."
+if read -r -t 60 answer && [[ $answer == yes ]]; then
+  systemctl stop "$ROLLBACK_UNIT.timer" 2>/dev/null || true
+  install -m 0644 "$RULES" /etc/nftables.conf
+  systemctl enable --quiet nftables
+  info "firewall kept and persisted to /etc/nftables.conf"
+else
+  die "not confirmed — the previous ruleset will be restored within 60 seconds. Nothing else was changed in the firewall."
+fi
+rm -f "$RULES"
+
+# ---------- start services ----------
+systemctl enable --quiet --now "wg-quick@$WG_IF"
+systemctl restart "wg-quick@$WG_IF"
+systemctl restart unbound
+systemctl daemon-reload
+systemctl enable --quiet --now sentinel-probe
+systemctl restart sentinel-probe
+
+info "done."
+echo "Server public key: $(cat /etc/wireguard/$WG_IF.pub)"
+echo "Add a device:      sentinel-peer add <CLIENT_PUBLIC_KEY> <label>"

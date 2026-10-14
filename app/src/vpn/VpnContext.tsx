@@ -1,0 +1,319 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import { AppState } from 'react-native';
+import { toVpnError } from './errors';
+import { safeLog } from './redact';
+import {
+  canConnect,
+  canDisconnect,
+  currentError,
+  derivePhase,
+  initialVpnState,
+  isHandshakeFresh,
+  vpnReducer,
+  type VpnState,
+} from './stateMachine';
+import type { Diagnostics, Profile, VpnErrorCode, VpnPhase } from './types';
+import type { VpnProvider } from './VpnProvider';
+
+const DIAGNOSTICS_POLL_MS = 2_000;
+const PROBE_INTERVAL_MS = 5 * 60_000;
+
+export interface VpnContextValue {
+  available: boolean;
+  phase: VpnPhase;
+  state: VpnState;
+  error: VpnErrorCode | null;
+  profiles: Profile[];
+  selectedProfile: Profile | null;
+  diagnostics: Diagnostics | null;
+  nowMs: number;
+  selectProfile(id: string): void;
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  runProbe(): Promise<void>;
+  refreshProfiles(): Promise<Profile[]>;
+  createDraftProfile(name: string): Promise<Profile>;
+  completeProfile(id: string, json: string): Promise<Profile>;
+  deleteProfile(id: string): Promise<void>;
+  openSystemVpnSettings(): void;
+  copyPublicKey(profileId: string): Promise<void>;
+}
+
+const VpnContext = createContext<VpnContextValue | null>(null);
+
+export function VpnProviderRoot({
+  provider,
+  children,
+}: {
+  provider: VpnProvider;
+  children: React.ReactNode;
+}) {
+  const [state, dispatch] = useReducer(vpnReducer, initialVpnState);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const mounted = useRef(true);
+  const commandInFlight = useRef(false);
+  const probeInFlight = useRef(false);
+  const lastProbeAt = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const refreshProfiles = useCallback(async () => {
+    const list = await provider.listProfiles();
+    if (mounted.current) {
+      setProfiles(list);
+      dispatch({ type: 'profilesLoaded', hasCompleteProfile: list.some(p => p.complete) });
+    }
+    return list;
+  }, [provider]);
+
+  const resync = useCallback(async () => {
+    try {
+      const status = await provider.getStatus();
+      if (mounted.current) {
+        dispatch({ type: 'nativeStatus', status, nowMs: Date.now() });
+      }
+      await refreshProfiles();
+    } catch (e) {
+      safeLog('resync failed', toVpnError(e).code);
+    }
+  }, [provider, refreshProfiles]);
+
+  // Subscribe before the first getStatus(): the seq guard drops whichever is older.
+  useEffect(() => {
+    const unsubscribe = provider.onStatus(status => {
+      if (mounted.current) {
+        dispatch({ type: 'nativeStatus', status, nowMs: Date.now() });
+      }
+    });
+    resync();
+    const appStateSub = AppState.addEventListener('change', next => {
+      // The tunnel lives in native code and may have changed while we were backgrounded.
+      if (next === 'active') {
+        resync();
+      }
+    });
+    return () => {
+      unsubscribe();
+      appStateSub.remove();
+    };
+  }, [provider, resync]);
+
+  const tunnelUp = state.status?.tunnel === 'up';
+  const activeProfileId = state.status?.activeProfileId ?? null;
+  const activeProfile = profiles.find(p => p.id === activeProfileId) ?? null;
+
+  const runProbe = useCallback(async () => {
+    if (probeInFlight.current) {
+      return;
+    }
+    probeInFlight.current = true;
+    lastProbeAt.current = Date.now();
+    try {
+      const result = await provider.runTunnelProbe();
+      if (mounted.current) {
+        dispatch({ type: 'probeCompleted', result });
+      }
+    } catch (e) {
+      if (mounted.current) {
+        dispatch({
+          type: 'probeCompleted',
+          result: {
+            ok: false,
+            errorCode: toVpnError(e).code,
+            clientTunnelIp: null,
+            serverEgressIpv4: null,
+            serverEgressIpv6: null,
+            rttMs: null,
+            checkedAtEpochMs: Date.now(),
+          },
+        });
+      }
+    } finally {
+      probeInFlight.current = false;
+    }
+  }, [provider]);
+
+  // While the tunnel is up, poll real native counters/handshake and keep the clock moving
+  // so freshness-based phases (connected → reconnecting) update without user action.
+  useEffect(() => {
+    if (!tunnelUp) {
+      setDiagnostics(null);
+      return;
+    }
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const d = await provider.getDiagnostics();
+        if (cancelled || !mounted.current) {
+          return;
+        }
+        setDiagnostics(d);
+        setNowMs(Date.now());
+        dispatch({ type: 'handshakeObserved', lastHandshakeMs: d.lastHandshakeEpochMs });
+      } catch (e) {
+        safeLog('diagnostics failed', toVpnError(e).code);
+      }
+    };
+    tick();
+    const id = setInterval(tick, DIAGNOSTICS_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [provider, tunnelUp]);
+
+  // Probe automatically once a fresh handshake exists, then periodically.
+  const handshakeFresh = isHandshakeFresh(state, nowMs);
+  const probeSupported = activeProfile?.hasProbe ?? false;
+  const probeIsCurrent =
+    state.probe !== null &&
+    state.upSinceMs !== null &&
+    state.probe.checkedAtEpochMs >= state.upSinceMs;
+  useEffect(() => {
+    if (!tunnelUp || !handshakeFresh || !probeSupported) {
+      return;
+    }
+    if (!probeIsCurrent || nowMs - lastProbeAt.current > PROBE_INTERVAL_MS) {
+      runProbe();
+    }
+  }, [tunnelUp, handshakeFresh, probeSupported, probeIsCurrent, nowMs, runProbe]);
+
+  const phase = derivePhase(state, nowMs);
+
+  const selectedProfile =
+    profiles.find(p => p.id === (activeProfileId ?? selectedId) && p.complete) ??
+    profiles.find(p => p.complete) ??
+    null;
+
+  const connect = useCallback(async () => {
+    if (commandInFlight.current || !canConnect(phase) || !selectedProfile) {
+      return;
+    }
+    commandInFlight.current = true;
+    dispatch({ type: 'commandStarted', command: 'connect' });
+    try {
+      const granted = await provider.requestPermission();
+      if (!granted) {
+        dispatch({ type: 'commandFailed', code: 'PERMISSION_DENIED' });
+        return;
+      }
+      await provider.connect(selectedProfile.id);
+      dispatch({ type: 'commandSucceeded' });
+    } catch (e) {
+      dispatch({ type: 'commandFailed', code: toVpnError(e).code });
+    } finally {
+      commandInFlight.current = false;
+      setNowMs(Date.now());
+    }
+  }, [phase, provider, selectedProfile]);
+
+  const disconnect = useCallback(async () => {
+    if (commandInFlight.current || !canDisconnect(phase)) {
+      return;
+    }
+    commandInFlight.current = true;
+    dispatch({ type: 'commandStarted', command: 'disconnect' });
+    try {
+      await provider.disconnect();
+      dispatch({ type: 'commandSucceeded' });
+    } catch (e) {
+      dispatch({ type: 'commandFailed', code: toVpnError(e).code });
+    } finally {
+      commandInFlight.current = false;
+    }
+  }, [phase, provider]);
+
+  const createDraftProfile = useCallback(
+    async (name: string) => {
+      const p = await provider.createDraftProfile(name);
+      await refreshProfiles();
+      return p;
+    },
+    [provider, refreshProfiles],
+  );
+
+  const completeProfile = useCallback(
+    async (id: string, json: string) => {
+      const p = await provider.completeProfile(id, json);
+      await refreshProfiles();
+      setSelectedId(p.id);
+      return p;
+    },
+    [provider, refreshProfiles],
+  );
+
+  const deleteProfile = useCallback(
+    async (id: string) => {
+      await provider.deleteProfile(id);
+      await refreshProfiles();
+    },
+    [provider, refreshProfiles],
+  );
+
+  const value = useMemo<VpnContextValue>(
+    () => ({
+      available: provider.available,
+      phase,
+      state,
+      error: currentError(state),
+      profiles,
+      selectedProfile,
+      diagnostics,
+      nowMs,
+      selectProfile: setSelectedId,
+      connect,
+      disconnect,
+      runProbe,
+      refreshProfiles,
+      createDraftProfile,
+      completeProfile,
+      deleteProfile,
+      openSystemVpnSettings: () => provider.openSystemVpnSettings(),
+      copyPublicKey: (id: string) => provider.copyPublicKey(id),
+    }),
+    [
+      provider,
+      phase,
+      state,
+      profiles,
+      selectedProfile,
+      diagnostics,
+      nowMs,
+      connect,
+      disconnect,
+      runProbe,
+      refreshProfiles,
+      createDraftProfile,
+      completeProfile,
+      deleteProfile,
+    ],
+  );
+
+  return <VpnContext.Provider value={value}>{children}</VpnContext.Provider>;
+}
+
+export function useVpn(): VpnContextValue {
+  const ctx = useContext(VpnContext);
+  if (!ctx) {
+    throw new Error('useVpn must be used inside VpnProviderRoot');
+  }
+  return ctx;
+}

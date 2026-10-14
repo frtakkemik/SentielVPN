@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Sentinel VPN — peer management (installed as /usr/local/sbin/sentinel-peer).
+#
+#   sentinel-peer add <CLIENT_PUBLIC_KEY> [label]   register a device, print its provisioning JSON
+#   sentinel-peer show <CLIENT_PUBLIC_KEY>          re-print provisioning JSON for a device
+#   sentinel-peer remove <CLIENT_PUBLIC_KEY>        revoke a device immediately
+#   sentinel-peer list                              list devices and last handshake
+#
+# Only PUBLIC keys are ever handled here. The client's private key is generated
+# on the phone and never leaves it. The printed JSON contains no secrets.
+set -euo pipefail
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "run as root"
+
+ENV_FILE=/etc/sentinel/server.env
+DB=/etc/sentinel/peers.tsv
+LOCK=/run/sentinel-peer.lock
+WG_IF=wg0
+[[ -f $ENV_FILE ]] || die "$ENV_FILE missing; run setup-server.sh first"
+# shellcheck disable=SC1090
+. "$ENV_FILE"
+
+KEY_RE='^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'
+LABEL_RE='^[a-z0-9-]{1,24}$'
+
+valid_key() { [[ $1 =~ $KEY_RE ]] || die "not a WireGuard public key"; }
+
+endpoint() {
+  if [[ $PUBLIC_ENDPOINT == *:* ]]; then echo "[$PUBLIC_ENDPOINT]:$WG_PORT"; else echo "$PUBLIC_ENDPOINT:$WG_PORT"; fi
+}
+
+print_json() { # key v4 v6
+  # The IPv6 ULA address is always assigned, even without IPv6 egress, so clients route
+  # ::/0 into the tunnel (dropped here) instead of letting IPv6 bypass the VPN.
+  local egress=false dns="\"10.66.66.1\""
+  if [[ $ENABLE_IPV6 == 1 ]]; then
+    egress=true
+    dns="$dns, \"fd66:66:66::1\""
+  fi
+  cat <<EOF
+{"v": 1, "endpoint": "$(endpoint)", "serverPublicKey": "$(cat /etc/wireguard/$WG_IF.pub)", "clientPublicKey": "$1", "addresses": ["$2/32", "$3/128"], "ipv6Egress": $egress, "dns": [$dns], "mtu": $MTU, "persistentKeepalive": 25, "probe": "10.66.66.1:$PROBE_PORT"}
+EOF
+}
+
+row_for() { awk -F'\t' -v k="$1" 'NR>1 && $1==k' "$DB"; }
+
+cmd=${1:-}
+exec 9>"$LOCK"
+flock 9
+
+case "$cmd" in
+  add)
+    key=${2:-}; label=${3:-device}
+    valid_key "$key"
+    [[ $label =~ $LABEL_RE ]] || die "label must match $LABEL_RE"
+    existing=$(row_for "$key")
+    if [[ -n $existing ]]; then
+      echo "# already registered; re-printing provisioning" >&2
+      print_json "$key" "$(cut -f3 <<<"$existing")" "$(cut -f4 <<<"$existing")"
+      exit 0
+    fi
+    used=$(awk -F'\t' 'NR>1 {split($3,a,"."); print a[4]}' "$DB")
+    host=""
+    for i in $(seq 2 254); do
+      grep -qx "$i" <<<"$used" || { host=$i; break; }
+    done
+    [[ -n $host ]] || die "address pool exhausted (253 peers)"
+    v4="10.66.66.$host"
+    v6="fd66:66:66::$(printf '%x' "$host")"
+    allowed="$v4/32,$v6/128"
+    wg set "$WG_IF" peer "$key" allowed-ips "$allowed"
+    wg-quick save "$WG_IF"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$key" "$label" "$v4" "$v6" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$DB"
+    echo "# registered $label -> $v4 ${v6}" >&2
+    echo "# paste the following line into the app (Sunucular > profile > step 3):" >&2
+    print_json "$key" "$v4" "$v6"
+    ;;
+  show)
+    key=${2:-}; valid_key "$key"
+    existing=$(row_for "$key"); [[ -n $existing ]] || die "unknown peer"
+    print_json "$key" "$(cut -f3 <<<"$existing")" "$(cut -f4 <<<"$existing")"
+    ;;
+  remove)
+    key=${2:-}; valid_key "$key"
+    [[ -n $(row_for "$key") ]] || die "unknown peer"
+    wg set "$WG_IF" peer "$key" remove
+    wg-quick save "$WG_IF"
+    tmp=$(mktemp); awk -F'\t' -v k="$key" 'NR==1 || $1!=k' "$DB" > "$tmp"
+    install -m 0600 "$tmp" "$DB"; rm -f "$tmp"
+    echo "revoked" >&2
+    ;;
+  list)
+    declare -A hs=()
+    while read -r k t; do hs[$k]=$t; done < <(wg show "$WG_IF" latest-handshakes)
+    printf '%-10s %-24s %-14s %s\n' KEY LABEL IPV4 LAST_HANDSHAKE
+    tail -n +2 "$DB" | while IFS=$'\t' read -r k label v4 _v6 _created; do
+      t=${hs[$k]:-0}
+      when=$([[ $t -gt 0 ]] && date -u -d "@$t" +%Y-%m-%dT%H:%M:%SZ || echo never)
+      printf '%-10s %-24s %-14s %s\n' "${k:0:8}" "$label" "$v4" "$when"
+    done
+    ;;
+  *)
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac

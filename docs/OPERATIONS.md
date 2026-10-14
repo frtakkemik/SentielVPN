@@ -1,0 +1,67 @@
+# Operations Runbook (single test server)
+
+> Never run these against production automatically. Read each script before running it.
+
+## 1. Host
+- Ubuntu 24.04 LTS (Debian 12 should work; untested), 1 vCPU / 1 GB is enough for testing.
+- A provider whose terms allow VPN egress. Check its logging (VPC flow logs) and disable what you can; record what remains in `PRIVACY_MODEL.md`.
+- Create a non-root sudo user, SSH keys only:
+  ```bash
+  sudo sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/; s/^#\?PermitRootLogin .*/PermitRootLogin no/' /etc/ssh/sshd_config && sudo systemctl reload ssh
+  ```
+  (Keep your current session open and test a new login before closing it.)
+
+## 2. Install
+```bash
+git clone <this repo> sentinel && cd sentinel/server
+sudo PUBLIC_ENDPOINT=vpn.example.net ./setup-server.sh            # interface IP is public
+sudo PUBLIC_ENDPOINT=vpn.example.net PUBLIC_IPV4=203.0.113.10 ./setup-server.sh   # behind 1:1 NAT
+```
+Optional: `WAN_IF`, `WG_PORT` (51820), `SSH_PORT` (22), `ENABLE_IPV6=auto|0|1`, `MTU` (1280).
+
+The script:
+1. writes `/etc/sentinel/server.env` (no secrets),
+2. installs wireguard-tools, nftables, unbound, python3, unattended-upgrades,
+3. enables IPv4 forwarding (IPv6 forwarding only with IPv6 egress),
+4. generates `/etc/wireguard/wg0.key` (0600) once — never regenerated,
+5. configures unbound on 10.66.66.1 without query logging,
+6. makes journald RAM-only (2 days),
+7. validates the nftables ruleset, saves the old one to `/root/nftables.before-sentinel.*.nft`, applies the new one, and **rolls back automatically after 60 s unless you type `yes`** (open a second SSH session to check first),
+8. starts `wg-quick@wg0`, `unbound`, `sentinel-probe`.
+
+Refuses to run if `ufw` is active (two firewall managers fighting is an outage waiting to happen).
+
+## 3. Add a device
+In the app: Sunucular → name → Devam → copy the public key. On the server:
+```bash
+sudo sentinel-peer add <CLIENT_PUBLIC_KEY> pixel8-firat
+```
+Paste the printed single-line JSON into the app (step 3). Re-print later with `sentinel-peer show <KEY>`.
+
+## 4. Revoke / list
+```bash
+sudo sentinel-peer remove <CLIENT_PUBLIC_KEY>     # immediate; handshakes stop
+sudo sentinel-peer list                           # label, IP, last handshake
+```
+
+## 5. Health checks
+```bash
+sudo wg show wg0                         # peers, endpoints (RAM only), handshakes
+systemctl status wg-quick@wg0 unbound sentinel-probe
+sudo nft list ruleset | head -50
+```
+
+## 6. Recovery
+| Situation | Action |
+|---|---|
+| Locked out after firewall change | Wait 60 s (auto rollback). Otherwise provider console: `nft flush ruleset` |
+| Restore previous firewall | `sudo nft -f /root/nftables.before-sentinel.<ts>.nft` |
+| wg0 will not start | `journalctl -u wg-quick@wg0 -b`; check `/etc/wireguard/wg0.conf` syntax |
+| Server key compromised | Generate new key (move old `wg0.key` away, re-run setup), then every device must re-import provisioning (`sentinel-peer show`) |
+| Device lost | `sentinel-peer remove <key>` |
+
+## 7. Updates
+`unattended-upgrades` installs security updates. Reboot for kernel updates during a maintenance window; clients reconnect automatically (persistent keepalive 25 s).
+
+## 8. Abuse handling
+Exit traffic appears to come from the server IP. Keep an abuse contact on the provider account, respond to complaints by revoking the peer if needed. Outbound SMTP (25) is blocked by default. Do not start collecting traffic logs to answer complaints without updating the privacy model and the user-facing disclosure first.

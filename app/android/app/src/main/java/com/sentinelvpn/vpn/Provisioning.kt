@@ -1,0 +1,170 @@
+package com.sentinelvpn.vpn
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * Authoritative validator for the server provisioning document (format v1).
+ * Mirrors `src/vpn/provisioning.ts`; keep both in sync (each has unit tests).
+ *
+ * The document contains only public data. AllowedIPs are intentionally NOT
+ * accepted: the client always routes 0.0.0.0/0 and ::/0 so a hostile document
+ * cannot quietly create a leaking split tunnel.
+ *
+ * Validation never performs DNS lookups (InetAddress.getByName would resolve
+ * hostnames on the calling thread and leak the lookup outside the tunnel).
+ */
+object Provisioning {
+  const val MAX_BYTES = 4096
+  const val MTU_MIN = 1280
+  const val MTU_MAX = 1420
+  const val MTU_DEFAULT = 1280
+  const val KEEPALIVE_DEFAULT = 25
+
+  data class HostPort(val host: String, val port: Int, val kind: Kind) {
+    enum class Kind { IPV4, IPV6, HOSTNAME }
+
+    /** Endpoint string as WireGuard's InetEndpoint.parse expects it. */
+    fun toEndpointString(): String = if (kind == Kind.IPV6) "[$host]:$port" else "$host:$port"
+  }
+
+  data class Doc(
+    val endpoint: HostPort,
+    val serverPublicKey: String,
+    val clientPublicKey: String,
+    val addresses: List<String>,
+    /** Whether the server forwards IPv6 to the internet (otherwise IPv6 is captured and dropped). */
+    val ipv6Egress: Boolean,
+    val dns: List<String>,
+    val mtu: Int,
+    val persistentKeepalive: Int,
+    val probe: HostPort?,
+  ) {
+    val ipv4Address: String get() = addresses.first { isIpv4(it.substringBefore('/')) }.substringBefore('/')
+  }
+
+  /** Thrown with a ProvisioningIssue-style reason; mapped to INVALID_CONFIG for JS. */
+  class InvalidProvisioning(val issue: String) : Exception(issue)
+
+  fun parse(text: String, expectedClientPublicKey: String): Doc {
+    if (text.length > MAX_BYTES) throw InvalidProvisioning("TOO_LARGE")
+    val o = try {
+      JSONObject(text)
+    } catch (e: JSONException) {
+      throw InvalidProvisioning("NOT_JSON")
+    }
+    if (o.optInt("v", -1) != 1 || o.opt("v") !is Int) throw InvalidProvisioning("UNSUPPORTED_VERSION")
+
+    val endpoint = (o.opt("endpoint") as? String)?.let(::parseHostPort)
+      ?: throw InvalidProvisioning("BAD_ENDPOINT")
+
+    val serverKey = o.opt("serverPublicKey") as? String
+    if (serverKey == null || !isWireGuardKey(serverKey)) throw InvalidProvisioning("BAD_SERVER_KEY")
+    val clientKey = o.opt("clientPublicKey") as? String
+    if (clientKey == null || !isWireGuardKey(clientKey)) throw InvalidProvisioning("BAD_CLIENT_KEY")
+    if (clientKey != expectedClientPublicKey) throw InvalidProvisioning("CLIENT_KEY_MISMATCH")
+
+    val addresses = stringList(o.opt("addresses")) ?: throw InvalidProvisioning("BAD_ADDRESSES")
+    // Exactly one IPv4 and one IPv6 host address. The IPv6 address is required even without
+    // IPv6 egress so both OSes route ::/0 into the tunnel (server drops it) instead of bypassing it.
+    if (addresses.size != 2 ||
+      !addresses.all(::isHostCidr) ||
+      addresses.count { isIpv4(it.substringBefore('/')) } != 1
+    ) throw InvalidProvisioning("BAD_ADDRESSES")
+
+    val ipv6Egress = when (val raw = o.opt("ipv6Egress")) {
+      null -> false
+      is Boolean -> raw
+      else -> throw InvalidProvisioning("BAD_ADDRESSES")
+    }
+
+    val dns = stringList(o.opt("dns")) ?: throw InvalidProvisioning("BAD_DNS")
+    if (dns.size !in 1..4 || !dns.all { isIpv4(it) || isIpv6(it) }) throw InvalidProvisioning("BAD_DNS")
+
+    val mtu = intOrDefault(o, "mtu", MTU_DEFAULT) ?: throw InvalidProvisioning("BAD_MTU")
+    if (mtu !in MTU_MIN..MTU_MAX) throw InvalidProvisioning("BAD_MTU")
+
+    val keepalive = intOrDefault(o, "persistentKeepalive", KEEPALIVE_DEFAULT)
+      ?: throw InvalidProvisioning("BAD_KEEPALIVE")
+    if (keepalive !in 0..120) throw InvalidProvisioning("BAD_KEEPALIVE")
+
+    val probe = when (val raw = o.opt("probe")) {
+      null, JSONObject.NULL -> null
+      is String -> parseHostPort(raw)?.takeIf { it.kind == HostPort.Kind.IPV4 && isPrivateIpv4(it.host) }
+        ?: throw InvalidProvisioning("BAD_PROBE")
+      else -> throw InvalidProvisioning("BAD_PROBE")
+    }
+
+    return Doc(endpoint, serverKey, clientKey, addresses, ipv6Egress, dns, mtu, keepalive, probe)
+  }
+
+  private fun stringList(raw: Any?): List<String>? {
+    if (raw !is JSONArray) return null
+    return (0 until raw.length()).map { raw.get(it) as? String ?: return null }
+  }
+
+  /** Returns the default when absent, null when present but not an integer. */
+  private fun intOrDefault(o: JSONObject, key: String, default: Int): Int? {
+    if (!o.has(key)) return default
+    return o.get(key) as? Int
+  }
+
+  // ---------- primitive validators ----------
+
+  private val IPV4_PART = Regex("^(0|[1-9]\\d{0,2})$")
+  private val IPV6_CHARS = Regex("^[0-9a-fA-F:]+$")
+  private val IPV6_GROUP = Regex("^[0-9a-fA-F]{1,4}$")
+  private val HOST_LABEL = Regex("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
+  private val WG_KEY = Regex("^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$")
+  private val BRACKETED = Regex("^\\[([^\\]]+)]:(\\d{1,5})$")
+  private val PLAIN = Regex("^([^:\\[\\]]+):(\\d{1,5})$")
+
+  fun isIpv4(s: String): Boolean {
+    val parts = s.split('.')
+    return parts.size == 4 && parts.all { IPV4_PART.matches(it) && it.toInt() <= 255 }
+  }
+
+  fun isIpv6(s: String): Boolean {
+    if (s.length !in 2..39 || !IPV6_CHARS.matches(s)) return false
+    val halves = s.split("::")
+    if (halves.size > 2) return false
+    fun groups(part: String) = if (part.isEmpty()) emptyList() else part.split(':')
+    val all = groups(halves[0]) + (if (halves.size == 2) groups(halves[1]) else emptyList())
+    if (!all.all { IPV6_GROUP.matches(it) }) return false
+    return if (halves.size == 2) all.size < 8 else all.size == 8
+  }
+
+  fun isHostname(s: String): Boolean =
+    s.length in 1..253 && s.split('.').all { HOST_LABEL.matches(it) }
+
+  fun isWireGuardKey(s: String): Boolean = WG_KEY.matches(s)
+
+  fun parseHostPort(s: String): HostPort? {
+    val (host, portStr) = BRACKETED.find(s)?.destructured?.let { (h, p) ->
+      if (!isIpv6(h)) return null
+      h to p
+    } ?: PLAIN.find(s)?.destructured?.let { (h, p) -> h to p } ?: return null
+    val port = portStr.toIntOrNull() ?: return null
+    if (port !in 1..65535) return null
+    return when {
+      isIpv6(host) -> HostPort(host, port, HostPort.Kind.IPV6)
+      isIpv4(host) -> HostPort(host, port, HostPort.Kind.IPV4)
+      isHostname(host) -> HostPort(host, port, HostPort.Kind.HOSTNAME)
+      else -> null
+    }
+  }
+
+  fun isHostCidr(s: String): Boolean {
+    val parts = s.split('/')
+    if (parts.size != 2) return false
+    val (ip, prefix) = parts
+    return (isIpv4(ip) && prefix == "32") || (isIpv6(ip) && prefix == "128")
+  }
+
+  fun isPrivateIpv4(s: String): Boolean {
+    if (!isIpv4(s)) return false
+    val (a, b) = s.split('.').map { it.toInt() }
+    return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
+  }
+}
