@@ -19,6 +19,9 @@ public final class SentinelVpnManager: NSObject {
   private var seq: Double = 0
   private var lastStatus: [String: Any] = ["seq": 0.0, "tunnel": "down", "activeProfileId": "", "errorCode": ""]
   private var expectingStop = false
+  /// Set after startTunnel() until the system reports connecting/up, so the stale
+  /// "disconnected" status the system may still deliver is not read as a failed start.
+  private var awaitingSystemStart = false
   private var statusObserver: NSObjectProtocol?
 
   /// Set by the module; receives every status change.
@@ -186,6 +189,15 @@ public final class SentinelVpnManager: NSObject {
               do {
                 self.expectingStop = false
                 try session.startTunnel(options: nil)
+                // Publish "connecting" before resolving, like Android, so JS never sees a
+                // resolved connect while the status is still "down" (which would re-enable Connect).
+                self.awaitingSystemStart = true
+                self.publish(tunnel: "connecting", profileId: p.id, error: "")
+                self.queue.asyncAfter(deadline: .now() + 15) {
+                  guard self.awaitingSystemStart else { return }
+                  self.awaitingSystemStart = false
+                  self.publish(tunnel: "down", profileId: "", error: "TUNNEL_START_FAILED")
+                }
                 done(nil, nil)
               } catch {
                 done(nil, "TUNNEL_START_FAILED")
@@ -200,6 +212,7 @@ public final class SentinelVpnManager: NSObject {
   @objc public func disconnect(_ done: @escaping Done) {
     queue.async {
       self.expectingStop = true
+      self.awaitingSystemStart = false
       self.manager?.connection.stopVPNTunnel()
       done(nil, nil)
     }
@@ -216,6 +229,10 @@ public final class SentinelVpnManager: NSObject {
     case .disconnecting: tunnel = "disconnecting"
     default: tunnel = "down"
     }
+    if awaitingSystemStart {
+      if tunnel == "down" { return }
+      awaitingSystemStart = false
+    }
     let prev = lastStatus["tunnel"] as? String
     var error = ""
     if tunnel == "down", let prev, prev != "down", !expectingStop {
@@ -227,6 +244,11 @@ public final class SentinelVpnManager: NSObject {
       ? ""
       : ((manager?.protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration?["profileId"] as? String ?? "")
     if prev == tunnel, (lastStatus["activeProfileId"] as? String) == profileId, error.isEmpty { return }
+    publish(tunnel: tunnel, profileId: profileId, error: error)
+  }
+
+  /// Must be called on `queue`.
+  private func publish(tunnel: String, profileId: String, error: String) {
     seq += 1
     lastStatus = ["seq": seq, "tunnel": tunnel, "activeProfileId": profileId, "errorCode": error]
     let snapshot = lastStatus

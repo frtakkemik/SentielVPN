@@ -3,6 +3,7 @@ package com.sentinelvpn.vpn
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * Authoritative validator for the server provisioning document (format v1).
@@ -50,11 +51,15 @@ object Provisioning {
   fun parse(text: String, expectedClientPublicKey: String): Doc {
     if (text.length > MAX_BYTES) throw InvalidProvisioning("TOO_LARGE")
     val o = try {
-      JSONObject(text)
+      // Reject anything after the object (org.json would otherwise ignore trailing input).
+      val tokener = JSONTokener(text)
+      val value = tokener.nextValue()
+      if (value !is JSONObject || tokener.nextClean() != 0.toChar()) throw InvalidProvisioning("NOT_JSON")
+      value
     } catch (e: JSONException) {
       throw InvalidProvisioning("NOT_JSON")
     }
-    if (o.optInt("v", -1) != 1 || o.opt("v") !is Int) throw InvalidProvisioning("UNSUPPORTED_VERSION")
+    if (integral(o.opt("v")) != 1) throw InvalidProvisioning("UNSUPPORTED_VERSION")
 
     val endpoint = (o.opt("endpoint") as? String)?.let(::parseHostPort)
       ?: throw InvalidProvisioning("BAD_ENDPOINT")
@@ -107,7 +112,18 @@ object Provisioning {
   /** Returns the default when absent, null when present but not an integer. */
   private fun intOrDefault(o: JSONObject, key: String, default: Int): Int? {
     if (!o.has(key)) return default
-    return o.get(key) as? Int
+    return integral(o.get(key))
+  }
+
+  /**
+   * JSON has one number type: 1280 and 1280.0 are the same value (TS and Swift agree).
+   * org.json may return Int, Long or Double; accept any whole number in Int range.
+   */
+  private fun integral(raw: Any?): Int? {
+    if (raw !is Number || raw is Float) return null
+    val d = raw.toDouble()
+    if (d.isNaN() || d != Math.floor(d) || d < Int.MIN_VALUE || d > Int.MAX_VALUE) return null
+    return d.toInt()
   }
 
   // ---------- primitive validators ----------
@@ -141,10 +157,10 @@ object Provisioning {
   fun isWireGuardKey(s: String): Boolean = WG_KEY.matches(s)
 
   fun parseHostPort(s: String): HostPort? {
-    val (host, portStr) = BRACKETED.find(s)?.destructured?.let { (h, p) ->
+    val (host, portStr) = BRACKETED.matchEntire(s)?.destructured?.let { (h, p) ->
       if (!isIpv6(h)) return null
       h to p
-    } ?: PLAIN.find(s)?.destructured?.let { (h, p) -> h to p } ?: return null
+    } ?: PLAIN.matchEntire(s)?.destructured?.let { (h, p) -> h to p } ?: return null
     val port = portStr.toIntOrNull() ?: return null
     if (port !in 1..65535) return null
     return when {

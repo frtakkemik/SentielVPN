@@ -32,6 +32,8 @@ object TunnelProbe {
   )
 
   fun run(probe: Provisioning.HostPort, expectedTunnelIp: String): Result {
+    // Stamped at START so a result cannot be credited to a session that began later.
+    val startedAt = System.currentTimeMillis()
     val started = System.nanoTime()
     val response = try {
       Socket().use { socket ->
@@ -45,18 +47,23 @@ object TunnelProbe {
         readLine(socket.getInputStream())
       }
     } catch (e: Exception) {
-      return Result(ok = false, errorCode = VpnErrors.PROBE_UNREACHABLE)
+      return Result(ok = false, errorCode = VpnErrors.PROBE_UNREACHABLE, checkedAtEpochMs = startedAt)
     }
     val rttMs = (System.nanoTime() - started) / 1_000_000.0
 
     val json = try {
       JSONObject(response)
     } catch (e: Exception) {
-      return Result(ok = false, errorCode = VpnErrors.PROBE_MISMATCH)
+      return Result(ok = false, errorCode = VpnErrors.PROBE_MISMATCH, checkedAtEpochMs = startedAt)
     }
     val clientIp = json.optString("clientIp")
     if (json.optInt("v", -1) != 1 || clientIp != expectedTunnelIp) {
-      return Result(ok = false, errorCode = VpnErrors.PROBE_MISMATCH, clientTunnelIp = sanitizeIp(clientIp))
+      return Result(
+        ok = false,
+        errorCode = VpnErrors.PROBE_MISMATCH,
+        clientTunnelIp = sanitizeIp(clientIp),
+        checkedAtEpochMs = startedAt,
+      )
     }
     return Result(
       ok = true,
@@ -65,6 +72,7 @@ object TunnelProbe {
       serverEgressIpv4 = sanitizeIp(json.optString("egressIpv4")),
       serverEgressIpv6 = sanitizeIp(json.optString("egressIpv6")),
       rttMs = rttMs,
+      checkedAtEpochMs = startedAt,
     )
   }
 

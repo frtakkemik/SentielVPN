@@ -9,24 +9,40 @@
 # Usage (as root):
 #   PUBLIC_ENDPOINT=vpn.example.net PUBLIC_IPV4=203.0.113.10 ./setup-server.sh
 # Optional: WAN_IF=eth0 WG_PORT=51820 SSH_PORT=22 ENABLE_IPV6=auto|0|1 PROBE_PORT=8787 MTU=1280
+#           VOLATILE_JOURNAL=1|0 (0 keeps the host's existing journald settings)
+# Debian derivatives (Parrot, Kali, Mint…) need ALLOW_UNTESTED_OS=1 — see docs/OPERATIONS.md.
 set -euo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 info() { echo "==> $*"; }
+warn() { echo "WARNING: $*" >&2; }
 
 [[ $EUID -eq 0 ]] || die "run as root"
 . /etc/os-release
-[[ "${ID}" == "ubuntu" || "${ID}" == "debian" ]] || die "tested on Ubuntu 24.04 / Debian 12 only (found ${ID})"
+if [[ "${ID}" == "ubuntu" || "${ID}" == "debian" ]]; then
+  :
+elif [[ " ${ID_LIKE:-} " == *" debian "* && "${ALLOW_UNTESTED_OS:-0}" == 1 ]]; then
+  warn "${PRETTY_NAME:-$ID} is a Debian derivative this script has not been tested on."
+  warn "It will replace the host firewall, enable IP forwarding and install unbound."
+else
+  die "tested on Ubuntu 24.04 / Debian 12 only (found ${ID}). Debian derivatives: set ALLOW_UNTESTED_OS=1 after reading docs/OPERATIONS.md"
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONF_DIR=/etc/sentinel
 ENV_FILE=$CONF_DIR/server.env
 
 # ---------- configuration (persisted so sentinel-peer can read it) ----------
+CONFIG_VARS=(WAN_IF WG_PORT SSH_PORT PROBE_PORT MTU ENABLE_IPV6 PUBLIC_ENDPOINT PUBLIC_IPV4 PUBLIC_IPV6)
 if [[ -f $ENV_FILE ]]; then
-  info "loading existing $ENV_FILE (env vars override)"
+  info "loading existing $ENV_FILE (variables set on the command line take precedence)"
+  # Remember what the caller passed so the saved file cannot silently override it
+  # (e.g. a new SSH_PORT that the firewall must allow).
+  declare -A CALLER=()
+  for v in "${CONFIG_VARS[@]}"; do [[ -n ${!v+x} ]] && CALLER[$v]=${!v}; done
   # shellcheck disable=SC1090
   set -a; . "$ENV_FILE"; set +a
+  for v in "${!CALLER[@]}"; do printf -v "$v" '%s' "${CALLER[$v]}"; done
 fi
 
 WAN_IF=${WAN_IF:-$(ip -4 route show default | awk '{print $5; exit}')}
@@ -91,14 +107,40 @@ umask 022
 
 info "WAN=$WAN_IF endpoint=$PUBLIC_ENDPOINT:$WG_PORT ipv4=$PUBLIC_IPV4 ipv6=$ENABLE_IPV6 ssh=$SSH_PORT"
 
-# ---------- packages ----------
+# ---------- preflight (matters most on desktop/multi-purpose hosts) ----------
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   die "ufw is active. Disable it (ufw disable) so the nftables ruleset below is the only firewall."
 fi
+if command -v firewall-cmd >/dev/null && systemctl is-active --quiet firewalld; then
+  die "firewalld is active. Stop/disable it so the nftables ruleset below is the only firewall."
+fi
+# The ruleset below starts with 'flush ruleset', which would also delete the rules
+# Docker/libvirt/LXD rely on for container networking.
+if { command -v docker >/dev/null && systemctl is-active --quiet docker; } ||
+   nft list tables 2>/dev/null | grep -qiE 'docker|libvirt|lxd|incus'; then
+  [[ ${ACCEPT_FIREWALL_RESET:-0} == 1 ]] ||
+    die "Docker/libvirt/LXD firewall rules found; this script would delete them. Stop those services or set ACCEPT_FIREWALL_RESET=1 if you accept that."
+fi
+existing_rules=$(nft list ruleset 2>/dev/null | grep -c . || true)
+(( existing_rules == 0 )) || warn "existing firewall ruleset ($existing_rules lines) will be replaced; a backup is saved before applying."
+modprobe wireguard 2>/dev/null || die "kernel has no WireGuard module (Linux >= 5.6 with CONFIG_WIREGUARD required)"
+if ss -H -lun "sport = :$WG_PORT" | grep -q .; then
+  [[ -f /etc/wireguard/wg0.conf ]] || die "UDP port $WG_PORT is already in use by another program"
+fi
+# unbound must bind 10.66.66.1:53; a resolver bound to the wildcard address blocks that.
+# Loopback-only resolvers (systemd-resolved 127.0.0.53, dnsmasq on 127.0.0.1) are fine.
+if ss -H -lnp "sport = :53" | awk '{print $4, $NF}' | grep -E '^(0\.0\.0\.0|\*|\[::\]):53 ' | grep -qv unbound; then
+  die "another DNS server listens on all interfaces port 53: $(ss -H -lnp 'sport = :53' | awk '{print $NF}' | sort -u | tr '\n' ' ')"
+fi
+
+# ---------- packages ----------
 info "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq wireguard-tools nftables unbound python3 unattended-upgrades >/dev/null
+PKGS=(wireguard-tools nftables unbound python3)
+# unattended-upgrades is configured for Ubuntu/Debian origins; derivatives use their own updater.
+[[ ${ID} == ubuntu || ${ID} == debian ]] && PKGS+=(unattended-upgrades)
+apt-get install -y -qq "${PKGS[@]}" >/dev/null
 
 # ---------- kernel forwarding ----------
 cat > /etc/sysctl.d/90-sentinel.conf <<EOF
@@ -132,7 +174,10 @@ EOF
 )
 else
   info "$WG_IF.conf exists; keeping peers, updating interface addressing"
-  sed -i "s|^Address = .*|Address = $ADDR|; s|^ListenPort = .*|ListenPort = $WG_PORT|; s|^MTU = .*|MTU = $MTU|" /etc/wireguard/$WG_IF.conf
+  # wg-quick save writes one "Address =" line per address; collapse them into a single
+  # line right after [Interface] so re-runs never add an address twice.
+  sed -i "/^Address = /d; s|^ListenPort = .*|ListenPort = $WG_PORT|; s|^MTU = .*|MTU = $MTU|" /etc/wireguard/$WG_IF.conf
+  sed -i "0,/^\[Interface\]/s||[Interface]\nAddress = $ADDR|" /etc/wireguard/$WG_IF.conf
 fi
 install -d -m 0700 $CONF_DIR/peers
 [[ -f $CONF_DIR/peers.tsv ]] || (umask 077; printf 'public_key\tlabel\tipv4\tipv6\tcreated_utc\n' > $CONF_DIR/peers.tsv)
@@ -173,6 +218,7 @@ EOF
 unbound-checkconf >/dev/null
 
 # ---------- journald: RAM only, short retention ----------
+if [[ ${VOLATILE_JOURNAL:-1} == 1 ]]; then
 install -d /etc/systemd/journald.conf.d
 cat > /etc/systemd/journald.conf.d/90-sentinel.conf <<'EOF'
 # Operational logs live in RAM only and are lost on reboot. Nothing in this
@@ -184,6 +230,9 @@ RuntimeMaxUse=64M
 MaxRetentionSec=2day
 EOF
 systemctl restart systemd-journald
+else
+  warn "VOLATILE_JOURNAL=0: host journald settings left unchanged (logs may persist on disk)"
+fi
 
 # ---------- probe service ----------
 info "installing probe service"
@@ -216,17 +265,20 @@ info "previous ruleset saved to $BACKUP"
 nft -f "$RULES"
 # Rollback timer runs independently of this SSH session.
 ROLLBACK_UNIT="sentinel-fw-rollback-$$"
-systemd-run --quiet --unit="$ROLLBACK_UNIT" --on-active=60 /bin/sh -c "nft flush ruleset && nft -f $BACKUP"
+# The timer (120 s) outlives the prompt (60 s) so a late "yes" can never race the rollback.
+systemd-run --quiet --unit="$ROLLBACK_UNIT" --on-active=120 /bin/sh -c "nft flush ruleset && nft -f $BACKUP"
 echo
 echo ">>> Firewall applied. Open a NEW SSH session to confirm you still have access."
 echo ">>> Type 'yes' within 60 seconds to keep it; otherwise it is rolled back automatically."
 if read -r -t 60 answer && [[ $answer == yes ]]; then
-  systemctl stop "$ROLLBACK_UNIT.timer" 2>/dev/null || true
+  systemctl is-active --quiet "$ROLLBACK_UNIT.timer" ||
+    die "rollback already ran; the previous firewall is active. Re-run the script."
+  systemctl stop "$ROLLBACK_UNIT.timer"
   install -m 0644 "$RULES" /etc/nftables.conf
   systemctl enable --quiet nftables
   info "firewall kept and persisted to /etc/nftables.conf"
 else
-  die "not confirmed — the previous ruleset will be restored within 60 seconds. Nothing else was changed in the firewall."
+  die "not confirmed — the previous ruleset will be restored within 2 minutes. Nothing else was changed in the firewall."
 fi
 rm -f "$RULES"
 

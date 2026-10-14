@@ -33,7 +33,9 @@ table inet sentinel {
     ip6 nexthdr icmpv6 icmpv6 type { echo-request, destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
 
     # Management. Restrict further (source allowlist) once you have a stable admin IP.
-    iifname != "@WG_IF@" tcp dport @SSH_PORT@ ct state new limit rate 10/minute accept
+    # No global rate limit: a shared limit lets internet scanners lock the operator out.
+    # sshd accepts keys only (see OPERATIONS.md); add a source allowlist once the admin IP is stable.
+    iifname != "@WG_IF@" tcp dport @SSH_PORT@ ct state new accept
 
     # WireGuard itself (unauthenticated packets are silently dropped by WireGuard).
     udp dport @WG_PORT@ accept

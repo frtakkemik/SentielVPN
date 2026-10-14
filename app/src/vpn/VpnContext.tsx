@@ -120,19 +120,30 @@ export function VpnProviderRoot({
   const activeProfileId = state.status?.activeProfileId ?? null;
   const activeProfile = profiles.find(p => p.id === activeProfileId) ?? null;
 
+  // Identifies the current tunnel session; read after an await to detect a reconnect.
+  const sessionKey = `${activeProfileId ?? ''}@${state.upSinceMs ?? ''}`;
+  const sessionRef = useRef(sessionKey);
+  sessionRef.current = sessionKey;
+
   const runProbe = useCallback(async () => {
     if (probeInFlight.current) {
       return;
     }
     probeInFlight.current = true;
-    lastProbeAt.current = Date.now();
+    const startedAt = Date.now();
+    const sessionAtStart = sessionRef.current;
+    lastProbeAt.current = startedAt;
+    // A probe that outlives its session must not count as (or block) evidence for the next one.
+    const stillSameSession = () => mounted.current && sessionRef.current === sessionAtStart;
     try {
       const result = await provider.runTunnelProbe();
-      if (mounted.current) {
+      if (stillSameSession()) {
         dispatch({ type: 'probeCompleted', result });
+      } else {
+        lastProbeAt.current = 0;
       }
     } catch (e) {
-      if (mounted.current) {
+      if (stillSameSession()) {
         dispatch({
           type: 'probeCompleted',
           result: {
@@ -142,9 +153,11 @@ export function VpnProviderRoot({
             serverEgressIpv4: null,
             serverEgressIpv6: null,
             rttMs: null,
-            checkedAtEpochMs: Date.now(),
+            checkedAtEpochMs: startedAt,
           },
         });
+      } else {
+        lastProbeAt.current = 0;
       }
     } finally {
       probeInFlight.current = false;

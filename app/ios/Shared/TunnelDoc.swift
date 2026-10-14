@@ -35,7 +35,8 @@ struct TunnelDoc: Equatable {
   struct Invalid: Error { let issue: String }
 
   static func parse(_ text: String, expectedClientPublicKey: String) throws -> TunnelDoc {
-    guard text.utf8.count <= maxBytes else { throw Invalid(issue: "TOO_LARGE") }
+    // UTF-16 code units, matching the TS (string.length) and Kotlin (String.length) limits.
+    guard text.utf16.count <= maxBytes else { throw Invalid(issue: "TOO_LARGE") }
     guard let data = text.data(using: .utf8),
           let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     else { throw Invalid(issue: "NOT_JSON") }
@@ -112,7 +113,8 @@ struct TunnelDoc: Equatable {
   }
 
   static func isIPv6(_ s: String) -> Bool {
-    guard (2...39).contains(s.count), s.allSatisfy({ $0.isHexDigit || $0 == ":" }) else { return false }
+    // ASCII only: Character.isHexDigit also accepts fullwidth forms, which TS/Kotlin reject.
+    guard (2...39).contains(s.count), s.allSatisfy({ $0.isASCII && ($0.isHexDigit || $0 == ":") }) else { return false }
     let halves = s.components(separatedBy: "::")
     guard halves.count <= 2 else { return false }
     func groups(_ p: String) -> [Substring] { p.isEmpty ? [] : p.split(separator: ":", omittingEmptySubsequences: false) }

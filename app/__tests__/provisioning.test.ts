@@ -115,6 +115,26 @@ describe('validateProvisioning', () => {
     expect(r).toEqual({ ok: false, issue });
   });
 
+  describe('cross-platform agreement (mirrored in ProvisioningTest.kt)', () => {
+    it('treats whole-number floats as integers', () => {
+      const r = validateProvisioning(doc({ mtu: 1280.0, v: 1.0 }), CLIENT_KEY);
+      expect(r.ok).toBe(true);
+      expect(validateProvisioning(doc({ mtu: 1280.5 }), CLIENT_KEY)).toEqual({ ok: false, issue: 'BAD_MTU' });
+    });
+    it('rejects trailing input, accepts trailing whitespace', () => {
+      expect(validateProvisioning(doc({}) + ' garbage', CLIENT_KEY)).toEqual({ ok: false, issue: 'NOT_JSON' });
+      expect(validateProvisioning(doc({}) + '}', CLIENT_KEY)).toEqual({ ok: false, issue: 'NOT_JSON' });
+      expect(validateProvisioning(doc({}) + '\n  ', CLIENT_KEY).ok).toBe(true);
+    });
+    it('rejects trailing newlines in host:port and fullwidth hex', () => {
+      expect(validateProvisioning(doc({ endpoint: 'vpn.example.net:51820\n' }), CLIENT_KEY)).toEqual({ ok: false, issue: 'BAD_ENDPOINT' });
+      expect(validateProvisioning(doc({ probe: '10.66.66.1:8787\n' }), CLIENT_KEY)).toEqual({ ok: false, issue: 'BAD_PROBE' });
+      expect(
+        validateProvisioning(doc({ addresses: ['10.66.66.2/32', 'ｆd66::2/128'] }), CLIENT_KEY),
+      ).toEqual({ ok: false, issue: 'BAD_ADDRESSES' });
+    });
+  });
+
   it('rejects oversized input before parsing', () => {
     expect(validateProvisioning(' '.repeat(5000), CLIENT_KEY)).toEqual({ ok: false, issue: 'TOO_LARGE' });
   });

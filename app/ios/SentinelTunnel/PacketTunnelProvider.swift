@@ -59,8 +59,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     else { throw TunnelError.keyUnavailable }
 
     var iface = InterfaceConfiguration(privateKey: privateKey)
-    iface.addresses = doc.addresses.compactMap { IPAddressRange(from: $0) }
-    iface.dns = doc.dns.compactMap { DNSServer(from: $0) }
+    // Fail closed: silently dropping an unparsable address would remove the IPv6 route
+    // (IPv6 bypasses the tunnel) or the DNS servers (system resolver used outside the tunnel).
+    let addresses = doc.addresses.compactMap { IPAddressRange(from: $0) }
+    let dns = doc.dns.compactMap { DNSServer(from: $0) }
+    guard addresses.count == doc.addresses.count, dns.count == doc.dns.count else {
+      throw TunnelError.missingConfiguration
+    }
+    iface.addresses = addresses
+    iface.dns = dns
     iface.mtu = UInt16(doc.mtu)
 
     guard let serverKey = PublicKey(base64Key: doc.serverPublicKey),

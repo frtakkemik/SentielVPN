@@ -7,9 +7,9 @@ Legend: ✅ passed (with evidence) · ❌ failed · ⏳ not yet run · 🚫 bloc
 | Suite | Command | Status |
 |---|---|---|
 | TypeScript strict typecheck | `cd app && npx tsc --noEmit` | ✅ (2026-10-15) |
-| Jest: state machine, provisioning, bridge guards, errors, redaction, app shell | `cd app && npx jest` | ✅ 58/58 (2026-10-15) |
+| Jest: state machine, provisioning, bridge guards, errors, redaction, app shell | `cd app && npx jest` | ✅ 61/61 (2026-10-15) |
 | ESLint | `cd app && npm run lint` | ✅ 0 problems (2026-10-15) |
-| Kotlin JVM unit tests (`ProvisioningTest`) | `gradlew testDebugUnitTest` | ✅ 4/4 (2026-10-15) |
+| Kotlin JVM unit tests (`ProvisioningTest`) | `gradlew testDebugUnitTest` | ✅ 5/5 (2026-10-15) |
 | Android debug build (arm64-v8a, x86_64) | `gradlew assembleDebug` | ✅ app-debug.apk, contains libwg-go.so + GoBackend$VpnService (2026-10-15) |
 | Android release build (R8 off) | `gradlew assembleRelease` | ⏳ |
 | iOS build | Xcode on macOS | 🚫 no macOS in this environment |

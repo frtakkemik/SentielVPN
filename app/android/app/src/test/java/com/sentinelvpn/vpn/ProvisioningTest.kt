@@ -69,6 +69,23 @@ class ProvisioningTest {
     assertEquals("TOO_LARGE", issueOf(" ".repeat(5000)))
   }
 
+  /** Same vectors as the "cross-platform agreement" block in provisioning.test.ts. */
+  @Test fun agreesWithTypeScriptOnEdgeCases() {
+    // Whole-number floats are the same JSON number as integers.
+    assertEquals(1280, Provisioning.parse(doc { it.put("mtu", 1280.0); it.put("v", 1.0) }, clientKey).mtu)
+    assertEquals("BAD_MTU", issueOf(doc { it.put("mtu", 1280.5) }))
+    // Trailing input after the object is rejected.
+    assertEquals("NOT_JSON", issueOf(doc() + " garbage"))
+    assertEquals("NOT_JSON", issueOf(doc() + "}"))
+    // Anchored matching: a trailing newline is not a valid endpoint/probe.
+    assertEquals("BAD_ENDPOINT", issueOf(doc { it.put("endpoint", "vpn.example.net:51820\n") }))
+    assertEquals("BAD_PROBE", issueOf(doc { it.put("probe", "10.66.66.1:8787\n") }))
+    // Fullwidth digits are not hex digits.
+    assertEquals("BAD_ADDRESSES", issueOf(doc { it.put("addresses", JSONArray(listOf("10.66.66.2/32", "ｆd66::2/128"))) }))
+    // Trailing whitespace is fine.
+    assertEquals(1280, Provisioning.parse(doc() + "\n  ", clientKey).mtu)
+  }
+
   @Test fun primitiveValidators() {
     assertTrue(Provisioning.isIpv6("fd66:66:66::2"))
     assertFalse(Provisioning.isIpv6("1::2::3"))

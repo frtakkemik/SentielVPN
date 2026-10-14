@@ -31,6 +31,10 @@ The script:
 
 Refuses to run if `ufw` is active (two firewall managers fighting is an outage waiting to happen).
 
+Preflight also stops if: firewalld is active; Docker/libvirt/LXD rules exist (the ruleset starts with `flush ruleset` and would delete them — override with `ACCEPT_FIREWALL_RESET=1`); the kernel lacks the WireGuard module; the WireGuard port is taken; another DNS server listens on all interfaces port 53.
+
+Use a dedicated Ubuntu/Debian host. Debian derivatives (Parrot, Kali, Mint) are refused unless `ALLOW_UNTESTED_OS=1`; they are not recommended — desktop/pentest distributions carry many extra services, and the script changes host-wide firewall, forwarding and logging. `VOLATILE_JOURNAL=0` keeps the host's journald settings.
+
 ## 3. Add a device
 In the app: Sunucular → name → Devam → copy the public key. On the server:
 ```bash
