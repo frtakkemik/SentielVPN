@@ -22,6 +22,11 @@ react {
     //   skip the bundling of the JS bundle and the assets. Default is "debug", "debugOptimized".
     //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
     // debuggableVariants = ["liteDebug", "liteDebugOptimized", "prodDebug", "prodDebugOptimized"]
+    // -PsentinelStandalone: embed the JS bundle in the debug APK too, so a test phone works
+    // without Metro/USB (same debug signature, so installed profiles and keys are kept).
+    if (project.hasProperty("sentinelStandalone")) {
+        debuggableVariants = []
+    }
 
     /* Bundling */
     //   A list containing the node command and its flags. Default is just 'node'.
