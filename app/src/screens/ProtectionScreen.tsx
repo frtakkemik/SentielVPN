@@ -1,7 +1,18 @@
 import React from 'react';
 import { Platform } from 'react-native';
 import { strings } from '../i18n';
-import { Body, Button, Card, CheckRow, Screen, SectionTitle, type CheckStatus } from '../ui/components';
+import {
+  Body,
+  Button,
+  Card,
+  CheckRow,
+  Divider,
+  Screen,
+  SectionTitle,
+  StatusPill,
+  type CheckStatus,
+} from '../ui/components';
+import { phaseTone } from '../ui/theme';
 import { HANDSHAKE_FRESH_MS, isProbeValid } from '../vpn/stateMachine';
 import type { OsToggle } from '../vpn/types';
 import { useVpn } from '../vpn/VpnContext';
@@ -48,57 +59,44 @@ export function ProtectionScreen() {
         : `${t.fail} · ${strings.errors[probe.errorCode ?? 'UNKNOWN']}`;
 
   return (
-    <Screen title={t.title}>
+    <Screen
+      title={t.title}
+      subtitle={t.subtitle}
+      right={<StatusPill label={strings.phase[vpn.phase]} tone={phaseTone(vpn.phase)} />}>
       <Body muted>{t.intro}</Body>
 
       <Card>
-        <CheckRow
-          label={t.tunnel}
-          value={strings.phase[vpn.phase]}
-          status={up ? 'pass' : 'info'}
-        />
+        <SectionTitle icon="shieldCheck">{t.sectionProof}</SectionTitle>
+        <CheckRow label={t.tunnel} value={strings.phase[vpn.phase]} status={up ? 'pass' : 'info'} icon="lock" />
         {up ? (
           <>
+            <Divider />
             <CheckRow
               label={t.handshake}
               value={relativeAge(nowMs, state.lastHandshakeMs)}
               status={handshakeStatus}
+              icon="clock"
             />
+            <Divider />
             <CheckRow
               label={t.probe}
               value={probeValue}
               status={probeValid ? 'pass' : probe && !probe.ok ? 'fail' : 'unknown'}
             />
             {probe?.ok && probe.rttMs !== null ? (
-              <CheckRow label={t.rtt} value={strings.units.ms(probe.rttMs)} status="info" />
+              <CheckRow label={t.rtt} value={strings.units.ms(probe.rttMs)} status="info" icon="clock" />
             ) : null}
             {probe?.ok && probe.serverEgressIpv4 ? (
               <CheckRow
                 label={t.serverEgress}
                 value={[probe.serverEgressIpv4, probe.serverEgressIpv6].filter(Boolean).join(' · ')}
                 status="info"
+                icon="globe"
                 note={t.egressNote}
               />
             ) : null}
-            {d ? (
-              <CheckRow
-                label={t.traffic}
-                value={`↓ ${strings.units.bytes(d.rxBytes)} · ↑ ${strings.units.bytes(d.txBytes)}`}
-                status="info"
-              />
-            ) : null}
-            {profile ? (
-              <>
-                <CheckRow
-                  label={t.ipv6}
-                  value={profile.ipv6Egress ? strings.servers.ipv6Yes : strings.servers.ipv6No}
-                  status="info"
-                />
-                <CheckRow label={t.dns} value={profile.dns.join(', ')} status="info" />
-              </>
-            ) : null}
             {profile?.hasProbe ? (
-              <Button label={strings.actions.runCheck} kind="secondary" onPress={vpn.runProbe} />
+              <Button label={strings.actions.runCheck} icon="shieldCheck" kind="secondary" onPress={vpn.runProbe} />
             ) : null}
           </>
         ) : (
@@ -106,8 +104,33 @@ export function ProtectionScreen() {
         )}
       </Card>
 
+      {up && profile ? (
+        <Card>
+          <SectionTitle icon="globe">{t.sectionNetwork}</SectionTitle>
+          <CheckRow
+            label={t.ipv6}
+            value={profile.ipv6Egress ? strings.servers.ipv6Yes : strings.servers.ipv6No}
+            // Configuration, not a live measurement: shown as info, never as a pass.
+            status="info"
+            icon="globe"
+          />
+          <Divider />
+          <CheckRow label={t.dns} value={profile.dns.join(', ')} status="info" icon="server" />
+          {d ? (
+            <>
+              <Divider />
+              <CheckRow
+                label={t.traffic}
+                value={`↓ ${strings.units.bytes(d.rxBytes)} · ↑ ${strings.units.bytes(d.txBytes)}`}
+                status="info"
+              />
+            </>
+          ) : null}
+        </Card>
+      ) : null}
+
       <Card>
-        <SectionTitle>{t.killSwitchTitle}</SectionTitle>
+        <SectionTitle icon="lock">{t.killSwitchTitle}</SectionTitle>
         <Body muted>{Platform.OS === 'ios' ? t.killSwitchIos : t.killSwitchAndroid}</Body>
         {d && Platform.OS === 'android' ? (
           <>
@@ -116,12 +139,18 @@ export function ProtectionScreen() {
           </>
         ) : null}
         {Platform.OS === 'android' ? (
-          <Button label={strings.actions.openVpnSettings} kind="secondary" onPress={vpn.openSystemVpnSettings} />
+          <Button
+            label={strings.actions.openVpnSettings}
+            icon="settings"
+            kind="secondary"
+            onPress={vpn.openSystemVpnSettings}
+          />
         ) : null}
       </Card>
 
       {d ? (
         <Card>
+          <SectionTitle icon="info">{t.sectionTech}</SectionTitle>
           <CheckRow label={t.backend} value={d.backendVersion} status="info" />
         </Card>
       ) : null}

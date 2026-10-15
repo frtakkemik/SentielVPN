@@ -1,19 +1,22 @@
 import React from 'react';
 import { strings } from '../i18n';
-import { Body, Button, Card, CheckRow, Screen, SectionTitle } from '../ui/components';
+import { Card, Divider, ListRow, Screen } from '../ui/components';
 import { APP_VERSION } from '../version';
+
+const t = strings.settings;
 
 export function SettingsScreen({ onShowPrivacy }: { onShowPrivacy: () => void }) {
   return (
-    <Screen title={strings.settings.title}>
+    <Screen title={t.title}>
       <Card>
-        <SectionTitle>{strings.settings.privacy}</SectionTitle>
-        <Body muted>{strings.settings.noTelemetry}</Body>
-        <Body muted>{strings.settings.dataLocation}</Body>
-        <Button label={strings.settings.privacyReview} kind="secondary" onPress={onShowPrivacy} />
+        <ListRow icon="eyeOff" title={t.privacyReview} subtitle={t.privacy} onPress={onShowPrivacy} />
+        <Divider />
+        <ListRow icon="shieldCheck" title={t.noTelemetryTitle} subtitle={t.noTelemetry} />
+        <Divider />
+        <ListRow icon="key" title={t.dataLocationTitle} subtitle={t.dataLocation} />
       </Card>
       <Card>
-        <CheckRow label={strings.settings.version} value={APP_VERSION} status="info" />
+        <ListRow icon="info" title={t.version} subtitle={APP_VERSION} />
       </Card>
     </Screen>
   );

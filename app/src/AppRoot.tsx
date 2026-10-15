@@ -7,12 +7,19 @@ import { OnboardingScreen } from './screens/OnboardingScreen';
 import { ProtectionScreen } from './screens/ProtectionScreen';
 import { ServersScreen } from './screens/ServersScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { Icon, type IconName } from './ui/icons';
 import { colors, font, minTouch, spacing } from './ui/theme';
 import { createVpnProvider, type VpnProvider } from './vpn/VpnProvider';
 import { VpnProviderRoot } from './vpn/VpnContext';
 
 type Tab = 'home' | 'servers' | 'protection' | 'settings';
 const TABS: Tab[] = ['home', 'servers', 'protection', 'settings'];
+const TAB_ICONS: Record<Tab, IconName> = {
+  home: 'home',
+  servers: 'server',
+  protection: 'proof',
+  settings: 'settings',
+};
 
 // Navigation is a 4-tab state switch; a navigation library would add native
 // dependencies (supply-chain surface) without adding value at this size.
@@ -29,6 +36,7 @@ function TabBar({ current, onChange }: { current: Tab; onChange: (t: Tab) => voi
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             style={styles.tab}>
+            <Icon name={TAB_ICONS[tab]} size={22} color={selected ? colors.accent : colors.textSubtle} />
             <Text style={[styles.tabLabel, selected && styles.tabLabelSelected]}>
               {strings.tabs[tab]}
             </Text>
@@ -124,12 +132,12 @@ const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.bgElevated,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingTop: spacing.xs,
+    paddingTop: spacing.sm,
   },
-  tab: { flex: 1, minHeight: minTouch, alignItems: 'center', justifyContent: 'center' },
-  tabLabel: { color: colors.textMuted, fontSize: font.small, fontWeight: '500' },
+  tab: { flex: 1, minHeight: minTouch, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  tabLabel: { color: colors.textSubtle, fontSize: font.caption, fontWeight: '600' },
   tabLabelSelected: { color: colors.accent, fontWeight: '700' },
 });

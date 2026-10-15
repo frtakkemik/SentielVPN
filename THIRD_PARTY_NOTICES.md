@@ -10,6 +10,7 @@ Direct dependencies that ship in the app. Transitive JS dependencies are listed 
 | WireGuardKit (`wireguard-apple`) | **to pin on first macOS build** | MIT | iOS extension | https://git.zx2c4.com/wireguard-apple |
 | React Native | 0.87.1 | MIT | both | https://github.com/facebook/react-native |
 | React | 19.2.3 | MIT | both | https://github.com/facebook/react |
+| react-native-svg | 15.15.5 (exact) | MIT | both (icons, connect ring) | https://github.com/software-mansion/react-native-svg |
 | react-native-safe-area-context | ^5.5.2 (see lockfile) | MIT | both | https://github.com/AppAndFlow/react-native-safe-area-context |
 | Hermes | bundled with RN | MIT | both | https://github.com/facebook/hermes |
 

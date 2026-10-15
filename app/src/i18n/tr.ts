@@ -100,9 +100,29 @@ export const tr = {
     noServer: 'Sunucu yok',
     unavailable: 'VPN bileşeni yüklenemedi',
     protectionLink: 'Koruma ayrıntıları',
+    tapToConnect: 'Korumayı başlatmak için dokun',
+    tapToDisconnect: 'Bağlantıyı kesmek için dokun',
+    tapToCancel: 'Vazgeçmek için dokun',
+    proofTitle: 'Canlı kanıt',
+    proofHint: 'Her değer şu an ölçülüyor; tahmin yok.',
+    proofTunnel: 'Tünel',
+    proofHandshake: 'El sıkışma',
+    proofProbe: 'Doğrulama',
+    on: 'Açık',
+    off: 'Kapalı',
+    waiting: 'Bekleniyor',
+    passed: 'Geçti',
+    failed: 'Başarısız',
+    notOffered: 'Yok',
+    session: 'Oturum süresi',
+    latency: 'Ölçülen gecikme',
+    ownServer: 'Kendi sunucun',
+    manageServers: 'Sunucuları yönet',
+    addServerHint: 'Sentinel sahte sunucu listesi göstermez. Kendi WireGuard sunucunu ekleyerek başla.',
   },
   servers: {
     title: 'Sunucular',
+    subtitle: 'Yalnızca senin eklediğin gerçek sunucular',
     empty:
       'Henüz sunucu yok. Sentinel, sahte sunucu listesi göstermez; kendi WireGuard sunucunu ekleyerek başla.',
     draft: 'Kurulum bekliyor',
@@ -123,6 +143,10 @@ export const tr = {
   },
   protection: {
     title: 'Koruma ve Doğrulama',
+    subtitle: 'Ölçülen her şey, olduğu gibi',
+    sectionProof: 'Bağlantı kanıtı',
+    sectionNetwork: 'Ağ ve DNS',
+    sectionTech: 'Teknik bilgiler',
     intro:
       'Burada yalnızca ölçülen değerler gösterilir. Doğrulanamayan her şey açıkça “doğrulanmadı” olarak işaretlenir.',
     tunnel: 'Sistem tüneli',
@@ -158,6 +182,8 @@ export const tr = {
     title: 'Ayarlar',
     privacy: 'Gizlilik özeti',
     privacyReview: 'Gizlilik özetini yeniden göster',
+    noTelemetryTitle: 'Takip yok',
+    dataLocationTitle: 'Anahtarlar bu cihazda',
     version: 'Sürüm',
     noTelemetry:
       'Bu uygulama reklam, analitik veya hata raporlama SDK’sı içermez. Hiçbir kullanım verisi gönderilmez.',
@@ -166,6 +192,8 @@ export const tr = {
   },
   onboarding: {
     title: 'Başlamadan önce',
+    subtitle: 'Bir dakikada, abartısız',
+    lead: 'Sentinel sadece ölçebildiği şeyi iddia eder. Neyi koruyup neyi korumadığını en baştan söylüyoruz.',
     points: [
       {
         title: 'VPN neyi korur?',

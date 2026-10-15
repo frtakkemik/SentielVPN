@@ -31,7 +31,7 @@ test('without a native VPN layer it shows an explicit unavailable state, never a
   const text = allText(tree);
   expect(text).toContain(strings.home.unavailable);
   expect(text).toContain(strings.phase.notConfigured);
-  expect(text).toContain(strings.home.noServer);
+  expect(text).toContain(strings.home.addServerHint);
   expect(text).not.toContain(strings.phase.connected);
   expect(text).not.toContain(strings.phase.verified);
 });

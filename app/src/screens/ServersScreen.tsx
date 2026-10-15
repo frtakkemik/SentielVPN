@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { strings } from '../i18n';
-import { Body, Button, Card, Notice, Screen, SectionTitle } from '../ui/components';
+import { Button, Card, Notice, Screen, SectionTitle, StatusPill } from '../ui/components';
+import { Icon } from '../ui/icons';
 import { colors, font, minTouch, radius, spacing } from '../ui/theme';
 import { toVpnError } from '../vpn/errors';
 import { validateProvisioning } from '../vpn/provisioning';
 import type { Profile } from '../vpn/types';
 import { useVpn } from '../vpn/VpnContext';
+
+const t = strings.servers;
 
 /** Label passed to the server script; restricted so it is safe to paste into a shell. */
 export function peerLabel(name: string): string {
@@ -23,31 +26,67 @@ export function serverCommand(profile: Profile): string {
   return `sudo sentinel-peer add ${profile.publicKey} ${peerLabel(profile.name)}`;
 }
 
-function ProfileRow({ profile, active, selected, onPress }: {
+function ProfileCard({ profile, active, selected, onPress, onDelete }: {
   profile: Profile;
   active: boolean;
   selected: boolean;
   onPress: () => void;
+  onDelete: () => void;
 }) {
-  const badge = active
-    ? strings.servers.active
-    : profile.complete
-      ? strings.servers.ready
-      : strings.servers.draft;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      style={[styles.row, selected && styles.rowSelected]}>
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{profile.name}</Text>
-        <Text style={styles.rowSub}>{profile.endpoint ?? strings.servers.draft}</Text>
+      accessibilityLabel={profile.name}
+      style={({ pressed }) => [styles.profile, selected && styles.profileSelected, pressed && styles.pressed]}>
+      <View style={styles.profileTop}>
+        <View style={[styles.profileIcon, selected && styles.profileIconSelected]}>
+          <Icon name="server" size={22} color={selected ? colors.accent : colors.text} />
+        </View>
+        <View style={styles.profileText}>
+          <Text style={styles.profileName}>{profile.name}</Text>
+          <Text style={styles.profileSub}>{profile.endpoint ?? t.draft}</Text>
+        </View>
+        <StatusPill
+          label={active ? t.active : profile.complete ? t.ready : t.draft}
+          tone={active ? 'accent' : profile.complete ? 'info' : 'warning'}
+        />
       </View>
-      <Text style={[styles.badge, profile.complete ? styles.badgeReady : styles.badgeDraft]}>
-        {badge}
-      </Text>
+      {profile.complete ? (
+        <View style={styles.metaRow}>
+          <Icon name="globe" size={16} color={colors.textSubtle} />
+          <Text style={styles.meta}>{profile.ipv6Egress ? t.ipv6Yes : t.ipv6No}</Text>
+        </View>
+      ) : null}
+      <View style={styles.profileActions}>
+        <Pressable
+          onPress={onDelete}
+          accessibilityRole="button"
+          accessibilityLabel={`${strings.actions.delete}: ${profile.name}`}
+          hitSlop={8}
+          style={styles.deleteBtn}>
+          <Icon name="trash" size={16} color={colors.danger} />
+          <Text style={styles.deleteText}>{strings.actions.delete}</Text>
+        </Pressable>
+      </View>
     </Pressable>
+  );
+}
+
+function Step({ n, title, done, children }: { n: number; title: string; done?: boolean; children: React.ReactNode }) {
+  return (
+    <View style={styles.step}>
+      <View style={styles.stepRail}>
+        <View style={[styles.stepDot, done && styles.stepDotDone]}>
+          {done ? <Icon name="check" size={14} color={colors.accentText} strokeWidth={2.6} /> : <Text style={styles.stepNum}>{n}</Text>}
+        </View>
+      </View>
+      <View style={styles.stepBody}>
+        <Text style={styles.stepTitle}>{title}</Text>
+        {children}
+      </View>
+    </View>
   );
 }
 
@@ -87,44 +126,49 @@ function SetupFlow({ draft, onDone }: { draft: Profile; onDone: () => void }) {
 
   return (
     <Card>
-      <SectionTitle>{draft.name}</SectionTitle>
-      <Text style={styles.step}>{strings.servers.step1Title}</Text>
-      <Body muted>{strings.servers.step1Body}</Body>
-      <Text style={styles.mono} selectable>
-        {draft.publicKey}
-      </Text>
-      <Button
-        label={copied ? strings.actions.copied : strings.actions.copy}
-        kind="secondary"
-        onPress={copy}
-      />
-      <Text style={styles.step}>{strings.servers.step2Title}</Text>
-      <Text style={styles.mono} selectable>
-        {serverCommand(draft)}
-      </Text>
-      <Text style={styles.step}>{strings.servers.step3Title}</Text>
-      <TextInput
-        style={styles.input}
-        multiline
-        value={text}
-        onChangeText={setText}
-        placeholder={strings.servers.pastePlaceholder}
-        placeholderTextColor={colors.textMuted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        // Keeps provisioning text out of keyboard learning/suggestion stores.
-        importantForAutofill="no"
-        spellCheck={false}
-        accessibilityLabel={strings.servers.step3Title}
-      />
-      {issue ? <Notice tone="danger" text={issue} /> : null}
-      <Button
-        label={strings.actions.importProvisioning}
-        onPress={save}
-        busy={saving}
-        disabled={text.trim().length === 0}
-      />
-      <Button label={strings.actions.cancel} kind="secondary" onPress={onDone} />
+      <SectionTitle icon="key">{draft.name}</SectionTitle>
+      <Step n={1} title={t.step1Title} done>
+        <Text style={styles.stepText}>{t.step1Body}</Text>
+        <Text style={styles.mono} selectable>
+          {draft.publicKey}
+        </Text>
+        <Button
+          label={copied ? strings.actions.copied : strings.actions.copy}
+          icon={copied ? 'check' : 'copy'}
+          kind="secondary"
+          onPress={copy}
+        />
+      </Step>
+      <Step n={2} title={t.step2Title}>
+        <Text style={styles.mono} selectable>
+          {serverCommand(draft)}
+        </Text>
+      </Step>
+      <Step n={3} title={t.step3Title}>
+        <TextInput
+          style={styles.input}
+          multiline
+          value={text}
+          onChangeText={setText}
+          placeholder={t.pastePlaceholder}
+          placeholderTextColor={colors.textSubtle}
+          autoCapitalize="none"
+          autoCorrect={false}
+          // Keeps provisioning text out of keyboard learning/suggestion stores.
+          importantForAutofill="no"
+          spellCheck={false}
+          accessibilityLabel={t.step3Title}
+        />
+        {issue ? <Notice tone="danger" text={issue} /> : null}
+        <Button
+          label={strings.actions.importProvisioning}
+          icon="check"
+          onPress={save}
+          busy={saving}
+          disabled={text.trim().length === 0}
+        />
+      </Step>
+      <Button label={strings.actions.cancel} kind="ghost" onPress={onDone} />
     </Card>
   );
 }
@@ -156,10 +200,10 @@ export function ServersScreen() {
 
   const confirmDelete = (profile: Profile) => {
     if (profile.id === activeId && tunnelBusy) {
-      setError(strings.servers.cannotDeleteActive);
+      setError(t.cannotDeleteActive);
       return;
     }
-    Alert.alert(profile.name, strings.servers.deleteConfirm, [
+    Alert.alert(profile.name, t.deleteConfirm, [
       { text: strings.actions.cancel, style: 'cancel' },
       {
         text: strings.actions.delete,
@@ -171,7 +215,7 @@ export function ServersScreen() {
     ]);
   };
 
-  const onRowPress = (profile: Profile) => {
+  const onCardPress = (profile: Profile) => {
     if (!profile.complete) {
       setEditing(profile.id);
     } else if (!tunnelBusy) {
@@ -180,48 +224,43 @@ export function ServersScreen() {
   };
 
   return (
-    <Screen title={strings.servers.title}>
+    <Screen title={t.title} subtitle={t.subtitle}>
       {error ? <Notice tone="danger" text={error} /> : null}
 
       {draft ? <SetupFlow draft={draft} onDone={() => setEditing(null)} /> : null}
 
-      {vpn.profiles.length === 0 ? <Body muted>{strings.servers.empty}</Body> : null}
+      {vpn.profiles.length === 0 && !draft ? (
+        <Card style={styles.empty}>
+          <View style={styles.emptyIcon}>
+            <Icon name="server" size={28} color={colors.textMuted} />
+          </View>
+          <Text style={styles.emptyText}>{t.empty}</Text>
+        </Card>
+      ) : null}
 
       {vpn.profiles.map(p => (
-        <View key={p.id} style={styles.profileBlock}>
-          <ProfileRow
-            profile={p}
-            active={p.id === activeId && vpn.state.status?.tunnel === 'up'}
-            selected={p.id === vpn.selectedProfile?.id}
-            onPress={() => onRowPress(p)}
-          />
-          {p.complete ? (
-            <Text style={styles.rowSub}>
-              {p.ipv6Egress ? strings.servers.ipv6Yes : strings.servers.ipv6No}
-            </Text>
-          ) : null}
-          <Pressable
-            onPress={() => confirmDelete(p)}
-            accessibilityRole="button"
-            accessibilityLabel={`${strings.actions.delete}: ${p.name}`}
-            style={styles.deleteLink}>
-            <Text style={styles.deleteText}>{strings.actions.delete}</Text>
-          </Pressable>
-        </View>
+        <ProfileCard
+          key={p.id}
+          profile={p}
+          active={p.id === activeId && vpn.state.status?.tunnel === 'up'}
+          selected={p.id === vpn.selectedProfile?.id}
+          onPress={() => onCardPress(p)}
+          onDelete={() => confirmDelete(p)}
+        />
       ))}
 
       {vpn.available && !draft ? (
         <Card>
-          <SectionTitle>{strings.actions.addServer}</SectionTitle>
-          <Text style={styles.step}>{strings.servers.nameLabel}</Text>
+          <SectionTitle icon="plus">{strings.actions.addServer}</SectionTitle>
+          <Text style={styles.label}>{t.nameLabel}</Text>
           <TextInput
             style={styles.nameInput}
             value={name}
             onChangeText={setName}
-            placeholder={strings.servers.namePlaceholder}
-            placeholderTextColor={colors.textMuted}
+            placeholder={t.namePlaceholder}
+            placeholderTextColor={colors.textSubtle}
             maxLength={40}
-            accessibilityLabel={strings.servers.nameLabel}
+            accessibilityLabel={t.nameLabel}
           />
           <Button label={strings.actions.continue} onPress={create} busy={creating} />
         </Card>
@@ -231,26 +270,50 @@ export function ServersScreen() {
 }
 
 const styles = StyleSheet.create({
-  profileBlock: { gap: spacing.xs },
-  row: {
-    minHeight: minTouch,
-    flexDirection: 'row',
-    alignItems: 'center',
+  pressed: { opacity: 0.85 },
+  profile: {
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.lg,
     gap: spacing.md,
   },
-  rowSelected: { borderColor: colors.accent },
-  rowText: { flex: 1 },
-  rowTitle: { color: colors.text, fontSize: font.body, fontWeight: '600' },
-  rowSub: { color: colors.textMuted, fontSize: font.small },
-  badge: { fontSize: font.small, fontWeight: '600' },
-  badgeReady: { color: colors.accent },
-  badgeDraft: { color: colors.warning },
-  step: { color: colors.text, fontSize: font.body, fontWeight: '600' },
+  profileSelected: { borderColor: colors.accent },
+  profileTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  profileIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileIconSelected: { backgroundColor: colors.accentSoft },
+  profileText: { flex: 1 },
+  profileName: { color: colors.text, fontSize: font.bodyLarge, fontWeight: '700' },
+  profileSub: { color: colors.textMuted, fontSize: font.small, marginTop: 2 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  meta: { color: colors.textMuted, fontSize: font.small, flex: 1 },
+  profileActions: { flexDirection: 'row', justifyContent: 'flex-end' },
+  deleteBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: minTouch - 8, paddingHorizontal: spacing.sm },
+  deleteText: { color: colors.danger, fontSize: font.small, fontWeight: '600' },
+  step: { flexDirection: 'row', gap: spacing.md },
+  stepRail: { alignItems: 'center' },
+  stepDot: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepDotDone: { backgroundColor: colors.accent, borderColor: colors.accent },
+  stepNum: { color: colors.textMuted, fontSize: font.small, fontWeight: '700' },
+  stepBody: { flex: 1, gap: spacing.sm, paddingBottom: spacing.sm },
+  stepTitle: { color: colors.text, fontSize: font.body, fontWeight: '700', marginTop: 3 },
+  stepText: { color: colors.textMuted, fontSize: font.small, lineHeight: 20 },
   mono: {
     color: colors.text,
     fontFamily: 'monospace',
@@ -258,29 +321,40 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     padding: spacing.md,
     borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   input: {
-    minHeight: 120,
+    minHeight: 110,
     color: colors.text,
     backgroundColor: colors.bg,
     borderRadius: radius.sm,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     padding: spacing.md,
     fontFamily: 'monospace',
     fontSize: font.small,
     textAlignVertical: 'top',
   },
+  label: { color: colors.textMuted, fontSize: font.small, fontWeight: '600' },
   nameInput: {
     minHeight: minTouch,
     color: colors.text,
     backgroundColor: colors.bg,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     paddingHorizontal: spacing.md,
     fontSize: font.body,
   },
-  deleteLink: { alignSelf: 'flex-end', minHeight: minTouch, justifyContent: 'center', paddingHorizontal: spacing.md },
-  deleteText: { color: colors.danger, fontSize: font.small },
+  empty: { alignItems: 'center', paddingVertical: spacing.xl },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyText: { color: colors.textMuted, fontSize: font.body, lineHeight: 22, textAlign: 'center' },
 });
