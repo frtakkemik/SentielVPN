@@ -35,6 +35,8 @@ import java.util.concurrent.TimeoutException
 object TunnelController {
   private const val TAG = "SentinelTunnel"
   private const val TUNNEL_NAME = "sentinel"
+  /** Time to wait for a first handshake before trying the next port. */
+  private const val HANDSHAKE_WAIT_MS = 5_000L
 
   data class Status(val seq: Long, val tunnel: String, val activeProfileId: String, val errorCode: String)
 
@@ -47,6 +49,8 @@ object TunnelController {
     val alwaysOn: String,
     val lockdown: String,
     val backendVersion: String,
+    /** Human-readable transport, e.g. "WireGuard · UDP 443"; "" when down. */
+    val transport: String,
   )
 
   private lateinit var appContext: Context
@@ -62,6 +66,7 @@ object TunnelController {
     private set
   @Volatile private var activeProfileId: String? = null
   @Volatile private var activeServerKey: Key? = null
+  @Volatile private var activePort: Int? = null
   /** True while WE are taking the tunnel down, so the backend's DOWN callback is not misreported. */
   @Volatile private var expectingDown = false
 
@@ -77,6 +82,7 @@ object TunnelController {
         store.setWantConnected(false)
         activeProfileId = null
         activeServerKey = null
+        activePort = null
         publish("down", "", VpnErrors.TUNNEL_STOPPED_EXTERNALLY)
       }
     }
@@ -134,16 +140,30 @@ object TunnelController {
         if (VpnService.prepare(appContext) != null) throw VpnException(VpnErrors.NOT_AUTHORIZED)
 
         publish("connecting", profileId, "")
-        val config = buildConfig(profile.id, doc)
-        // Switching profiles makes GoBackend bring the old tunnel down first; that DOWN is ours.
-        expectingDown = true
-        try {
-          backend.setState(tunnel, Tunnel.State.UP, config)
-        } finally {
-          expectingDown = false
+        // Try the port that worked last time first, then the primary and alternate ports.
+        // A port "works" when a WireGuard handshake completes; on port-filtered networks the
+        // primary port gets no answer and an alternate (e.g. 443) does.
+        val candidates = portCandidates(profileId, doc)
+        var chosenPort: Int? = null
+        for ((index, port) in candidates.withIndex()) {
+          val config = buildConfig(profile.id, doc, port)
+          // Switching profiles/ports makes GoBackend bring the old tunnel down first; that DOWN is ours.
+          expectingDown = true
+          try {
+            backend.setState(tunnel, Tunnel.State.UP, config)
+          } finally {
+            expectingDown = false
+          }
+          activeServerKey = config.peers.first().publicKey
+          activePort = port
+          if (candidates.size == 1 || awaitHandshake(config.peers.first().publicKey)) {
+            chosenPort = port
+            break
+          }
+          Log.i(TAG, "no handshake on port candidate ${index + 1}/${candidates.size}")
         }
+        chosenPort?.let { store.setPreferredPort(profileId, it) }
         activeProfileId = profileId
-        activeServerKey = config.peers.first().publicKey
         store.setLastProfileId(profileId)
         store.setWantConnected(true)
         publish("up", profileId, "")
@@ -158,6 +178,7 @@ object TunnelController {
         } else {
           activeProfileId = null
           activeServerKey = null
+          activePort = null
           publish("down", "", err.code)
         }
         done(err)
@@ -179,6 +200,7 @@ object TunnelController {
         }
         activeProfileId = null
         activeServerKey = null
+        activePort = null
         publish("down", "", "")
         done(null)
       } catch (e: Exception) {
@@ -215,6 +237,7 @@ object TunnelController {
           alwaysOn = osFlag { backend.isAlwaysOn },
           lockdown = osFlag { backend.isLockdownEnabled },
           backendVersion = runCatching { backend.version }.getOrDefault(""),
+          transport = if (st.tunnel == "up") activePort?.let { "WireGuard · UDP $it" } ?: "WireGuard" else "",
         ),
       )
     }
@@ -245,7 +268,24 @@ object TunnelController {
     }
   }
 
-  private fun buildConfig(profileId: String, doc: Provisioning.Doc): Config {
+  private fun portCandidates(profileId: String, doc: Provisioning.Doc): List<Int> {
+    val all = (listOf(doc.endpoint.port) + doc.altPorts).distinct()
+    val preferred = store.preferredPort(profileId)?.takeIf { it in all }
+    return if (preferred == null) all else listOf(preferred) + (all - preferred)
+  }
+
+  /** Polls the backend until a handshake with [serverKey] completes or the wait expires. */
+  private fun awaitHandshake(serverKey: Key): Boolean {
+    val deadline = System.currentTimeMillis() + HANDSHAKE_WAIT_MS
+    while (System.currentTimeMillis() < deadline) {
+      val hs = runCatching { backend.getStatistics(tunnel).peer(serverKey)?.latestHandshakeEpochMillis }.getOrNull() ?: 0L
+      if (hs > 0L) return true
+      Thread.sleep(250)
+    }
+    return false
+  }
+
+  private fun buildConfig(profileId: String, doc: Provisioning.Doc, port: Int): Config {
     val iface = Interface.Builder().apply {
       setKeyPair(KeyPair(store.privateKey(profileId)))
       doc.addresses.forEach { addAddress(InetNetwork.parse(it)) }
@@ -254,7 +294,7 @@ object TunnelController {
     }.build()
     val peer = Peer.Builder().apply {
       setPublicKey(Key.fromBase64(doc.serverPublicKey))
-      setEndpoint(InetEndpoint.parse(doc.endpoint.toEndpointString()))
+      setEndpoint(InetEndpoint.parse(doc.endpoint.copy(port = port).toEndpointString()))
       // Full tunnel for both families, always. With no IPv6 address assigned, IPv6
       // traffic is still captured by the tunnel (and dropped) instead of leaking.
       addAllowedIp(InetNetwork.parse("0.0.0.0/0"))

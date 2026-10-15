@@ -101,6 +101,7 @@ export const tr = {
     BAD_MTU: 'MTU değeri geçersiz (1280–1420).',
     BAD_KEEPALIVE: 'Keepalive değeri geçersiz (0–120).',
     BAD_PROBE: 'Doğrulama noktası yalnızca özel (tünel içi) bir IPv4 adresi olabilir.',
+    BAD_ALT_PORTS: 'Alternatif portlar geçersiz (en fazla 3, tekrarsız, ana porttan farklı).',
   } satisfies Record<ProvisioningIssue, string>,
   home: {
     selectedServer: 'Sunucu',
@@ -169,6 +170,7 @@ export const tr = {
     alwaysOn: 'Her zaman açık VPN (sistem)',
     lockdown: 'VPN olmadan bağlantıları engelle (sistem)',
     backend: 'WireGuard sürümü',
+    transport: 'Bağlantı yöntemi',
     notVerified: 'Doğrulanmadı',
     pass: 'Geçti',
     fail: 'Başarısız',

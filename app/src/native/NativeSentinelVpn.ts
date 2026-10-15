@@ -52,6 +52,8 @@ export type NativeDiagnostics = {
   /** 'on' | 'off' | 'unknown' — OS "block connections without VPN". */
   lockdown: string;
   backendVersion: string;
+  /** Active transport, e.g. 'WireGuard · UDP 443'; '' when down. */
+  transport: string;
   /** 'android' | 'ios' */
   platform: string;
 };

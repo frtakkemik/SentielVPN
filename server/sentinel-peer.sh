@@ -38,8 +38,11 @@ print_json() { # key v4 v6
     egress=true
     dns="$dns, \"fd66:66:66::1\""
   fi
+  # Extra ports the server redirects to WireGuard (setup-server.sh ALT_PORTS).
+  local alt="" p
+  for p in ${ALT_PORTS:-}; do alt+="${alt:+, }$p"; done
   cat <<EOF
-{"v": 1, "endpoint": "$(endpoint)", "serverPublicKey": "$(cat /etc/wireguard/$WG_IF.pub)", "clientPublicKey": "$1", "addresses": ["$2/32", "$3/128"], "ipv6Egress": $egress, "dns": [$dns], "mtu": $MTU, "persistentKeepalive": 25, "probe": "10.66.66.1:$PROBE_PORT"}
+{"v": 1, "endpoint": "$(endpoint)", "altPorts": [$alt], "serverPublicKey": "$(cat /etc/wireguard/$WG_IF.pub)", "clientPublicKey": "$1", "addresses": ["$2/32", "$3/128"], "ipv6Egress": $egress, "dns": [$dns], "mtu": $MTU, "persistentKeepalive": 25, "probe": "10.66.66.1:$PROBE_PORT"}
 EOF
 }
 

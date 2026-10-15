@@ -34,6 +34,7 @@ Prerequisite: one server provisioned with `server/setup-server.sh`. Record devic
 | A13 | Logs | `adb logcat` during full session contains no private key, config, or destinations | ✅ partial: full logcat after a session has no private key; our app logs only error codes; wireguard-go logs abbreviated peer public keys |
 | A14 | Backup | `adb backup`/device transfer excludes app data | 🚫 |
 | A15 | Battery / throughput | 1 h idle connected + iperf3 through tunnel on a mid-range device | 🚫 |
+| A16 | Port fallback (ADR 0004 step 1) | Block UDP 51820 before NAT on the server, connect a profile with altPorts [443] | ✅ 2026-10-15: no handshake on candidate 1/2 (server dropped 43 packets), switched to UDP 443, verified 7 s after tapping connect; UI shows "WireGuard · UDP 443"; port remembered for next connect |
 
 ## Device acceptance — iOS
 Same matrix as Android (I1–I15) after the extension target is built and signed on macOS. Add: memory of the extension under load (Xcode Debug Gauges), on-demand behaviour, `includeAllNetworks` evaluation.

@@ -87,6 +87,7 @@ describe('validateProvisioning', () => {
       expect(r.doc.persistentKeepalive).toBe(25);
       expect(r.doc.probe).toEqual({ host: '10.66.66.1', port: 8787 });
       expect(r.doc.ipv6Egress).toBe(false);
+      expect(r.doc.altPorts).toEqual([]);
     }
   });
 
@@ -110,6 +111,11 @@ describe('validateProvisioning', () => {
     ['BAD_KEEPALIVE', doc({ persistentKeepalive: -1 })],
     ['BAD_PROBE', doc({ probe: '8.8.8.8:80' })],
     ['BAD_PROBE', doc({ probe: 'probe.example.net:80' })],
+    ['BAD_ALT_PORTS', doc({ altPorts: [443, 443] })],
+    ['BAD_ALT_PORTS', doc({ altPorts: [51820] })],
+    ['BAD_ALT_PORTS', doc({ altPorts: [1, 2, 3, 4] })],
+    ['BAD_ALT_PORTS', doc({ altPorts: [70000] })],
+    ['BAD_ALT_PORTS', doc({ altPorts: '443' })],
   ])('rejects with %s', (issue, text) => {
     const r = validateProvisioning(text, CLIENT_KEY);
     expect(r).toEqual({ ok: false, issue });
@@ -133,6 +139,11 @@ describe('validateProvisioning', () => {
         validateProvisioning(doc({ addresses: ['10.66.66.2/32', 'ｆd66::2/128'] }), CLIENT_KEY),
       ).toEqual({ ok: false, issue: 'BAD_ADDRESSES' });
     });
+  });
+
+  it('accepts alternate ports', () => {
+    const r = validateProvisioning(doc({ altPorts: [443, 8443] }), CLIENT_KEY);
+    expect(r.ok && r.doc.altPorts).toEqual([443, 8443]);
   });
 
   it('rejects oversized input before parsing', () => {

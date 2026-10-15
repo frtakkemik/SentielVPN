@@ -36,7 +36,9 @@ Scope: Sentinel VPN client (Android, iOS), single self-operated WireGuard server
 | I7 | Server operator logs | journald volatile 2-day; unbound no query logs; nft rules log nothing; WireGuard keeps last endpoint in RAM | impl on scripts, **not verified on a host** |
 | I8 | Tunnel clients reach each other / server internals / cloud metadata | nftables: client isolation, block RFC1918/link-local/metadata, input only DNS+probe from wg0, SSH not from wg0 | impl, not run |
 | D1 | Probe used for DoS | Probe bound to tunnel IP only, connection cap, 5 s timeouts | impl |
-| D2 | VPN blocked by DPI (Turkey) | Detect and say so honestly; obfuscation transport is roadmap #2 | planned |
+| D2 | VPN blocked by DPI or port filtering (Turkey) | Doctor detects "no handshake"; ADR 0004: alternate UDP 443 now, AmneziaWG obfuscated transport next (same Noise_IK crypto), TLS transport only with evidence; UI never claims "unblockable" | partial (detection impl); transports planned |
+| T3 | Hostile provisioning doc sets extreme obfuscation parameters (DoS, fingerprintable values) | Strict bounds in all three validators; parameters only from the operator's doc | planned with ADR 0004 |
+| SC2 | Forked native library (AmneziaWG) lags upstream WireGuard fixes or is tampered | Build from pinned commit with recorded hash; review upstream diffs on update; plain WireGuard stays the default | planned with ADR 0004 |
 | E1 | Lost SSH due to firewall change | Ruleset validated with `nft -c`, applied with 60 s auto-rollback unless confirmed | impl |
 | E2 | Rooted/jailbroken device | Out of scope as a security boundary; detection is bypassable | accepted |
 | SC1 | Malicious dependency update | Exact pins for the WireGuard library; lockfile committed; minimal deps (no nav/state libs); license + advisory review | partial — CI scanning planned |

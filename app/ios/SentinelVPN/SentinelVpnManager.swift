@@ -302,6 +302,7 @@ public final class SentinelVpnManager: NSObject {
         "lastHandshakeEpochMs": 0.0, "rxBytes": 0.0, "txBytes": 0.0,
         // iOS exposes no reliable public API for these; reported honestly as unknown.
         "alwaysOn": "unknown", "lockdown": "unknown", "backendVersion": "WireGuardKit", "platform": "ios",
+        "transport": "",
       ]
       guard (self.lastStatus["tunnel"] as? String) == "up",
             let session = self.manager?.connection as? NETunnelProviderSession
@@ -313,6 +314,7 @@ public final class SentinelVpnManager: NSObject {
             out["lastHandshakeEpochMs"] = s["lastHandshakeEpochMs"] ?? 0.0
             out["rxBytes"] = s["rxBytes"] ?? 0.0
             out["txBytes"] = s["txBytes"] ?? 0.0
+            if let port = s["port"] as? Int, port > 0 { out["transport"] = "WireGuard · UDP (port)" }
           }
           done(out, nil)
         }

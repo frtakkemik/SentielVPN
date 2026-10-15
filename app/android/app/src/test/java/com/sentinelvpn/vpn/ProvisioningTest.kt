@@ -66,6 +66,11 @@ class ProvisioningTest {
     assertEquals("BAD_MTU", issueOf(doc { it.put("mtu", 9000) }))
     assertEquals("BAD_KEEPALIVE", issueOf(doc { it.put("persistentKeepalive", -1) }))
     assertEquals("BAD_PROBE", issueOf(doc { it.put("probe", "8.8.8.8:80") }))
+    assertEquals("BAD_ALT_PORTS", issueOf(doc { it.put("altPorts", JSONArray(listOf(443, 443))) }))
+    assertEquals("BAD_ALT_PORTS", issueOf(doc { it.put("altPorts", JSONArray(listOf(51820))) }))
+    assertEquals("BAD_ALT_PORTS", issueOf(doc { it.put("altPorts", JSONArray(listOf(1, 2, 3, 4))) }))
+    assertEquals("BAD_ALT_PORTS", issueOf(doc { it.put("altPorts", "443") }))
+    assertEquals(listOf(443, 8443), Provisioning.parse(doc { it.put("altPorts", JSONArray(listOf(443, 8443))) }, clientKey).altPorts)
     assertEquals("TOO_LARGE", issueOf(" ".repeat(5000)))
   }
 

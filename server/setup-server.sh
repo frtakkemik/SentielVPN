@@ -9,6 +9,7 @@
 # Usage (as root):
 #   PUBLIC_ENDPOINT=vpn.example.net PUBLIC_IPV4=203.0.113.10 ./setup-server.sh
 # Optional: WAN_IF=eth0 WG_PORT=51820 SSH_PORT=22 ENABLE_IPV6=auto|0|1 PROBE_PORT=8787 MTU=1280
+#           ALT_PORTS="443" (space-separated extra UDP ports for WireGuard; "" disables)
 #           VOLATILE_JOURNAL=1|0 (0 keeps the host's existing journald settings)
 # Debian derivatives (Parrot, Kali, Mint…) need ALLOW_UNTESTED_OS=1 — see docs/OPERATIONS.md.
 set -euo pipefail
@@ -33,7 +34,7 @@ CONF_DIR=/etc/sentinel
 ENV_FILE=$CONF_DIR/server.env
 
 # ---------- configuration (persisted so sentinel-peer can read it) ----------
-CONFIG_VARS=(WAN_IF WG_PORT SSH_PORT PROBE_PORT MTU ENABLE_IPV6 PUBLIC_ENDPOINT PUBLIC_IPV4 PUBLIC_IPV6)
+CONFIG_VARS=(WAN_IF WG_PORT SSH_PORT PROBE_PORT MTU ENABLE_IPV6 PUBLIC_ENDPOINT PUBLIC_IPV4 PUBLIC_IPV6 ALT_PORTS)
 if [[ -f $ENV_FILE ]]; then
   info "loading existing $ENV_FILE (variables set on the command line take precedence)"
   # Remember what the caller passed so the saved file cannot silently override it
@@ -54,6 +55,8 @@ ENABLE_IPV6=${ENABLE_IPV6:-auto}
 PUBLIC_ENDPOINT=${PUBLIC_ENDPOINT:-}
 PUBLIC_IPV4=${PUBLIC_IPV4:-}
 PUBLIC_IPV6=${PUBLIC_IPV6:-}
+# Extra UDP ports redirected to WireGuard for port-filtered networks ("" disables).
+ALT_PORTS=${ALT_PORTS-443}
 
 # Fixed tunnel addressing for format v1 (documented in server/README.md).
 WG_IF=wg0
@@ -67,6 +70,11 @@ ip link show "$WAN_IF" >/dev/null 2>&1 || die "WAN_IF=$WAN_IF does not exist"
 [[ -n $PUBLIC_ENDPOINT ]] || die "set PUBLIC_ENDPOINT (DNS name or public IP clients connect to)"
 [[ $WG_PORT =~ ^[0-9]+$ && $SSH_PORT =~ ^[0-9]+$ && $PROBE_PORT =~ ^[0-9]+$ ]] || die "ports must be numeric"
 (( MTU >= 1280 && MTU <= 1420 )) || die "MTU must be 1280..1420"
+for p in $ALT_PORTS; do
+  [[ $p =~ ^[0-9]+$ ]] && (( p >= 1 && p <= 65535 && p != WG_PORT && p != SSH_PORT )) ||
+    die "invalid ALT_PORTS entry: $p"
+done
+(( $(wc -w <<<"$ALT_PORTS") <= 3 )) || die "at most 3 ALT_PORTS"
 
 if [[ -z $PUBLIC_IPV4 ]]; then
   # Never ask a third-party "what is my IP" service; use the interface address if it is public.
@@ -101,6 +109,7 @@ ENABLE_IPV6=$ENABLE_IPV6
 PUBLIC_ENDPOINT=$PUBLIC_ENDPOINT
 PUBLIC_IPV4=$PUBLIC_IPV4
 PUBLIC_IPV6=$PUBLIC_IPV6
+ALT_PORTS="$ALT_PORTS"
 EOF
 chmod 0644 "$ENV_FILE"   # contains no secrets; read by the probe service
 umask 022
@@ -250,7 +259,13 @@ if [[ $ENABLE_IPV6 == 1 ]]; then
   V6_FORWARD="iifname \"$WG_IF\" oifname \"$WAN_IF\" ip6 saddr $WG_NET6 ip6 daddr != @blocked6 accept"
   V6_NAT="oifname \"$WAN_IF\" ip6 saddr $WG_NET6 masquerade"
 fi
+ALT_REDIRECT=""
+if [[ -n $ALT_PORTS ]]; then
+  # Same wg0 and key; only the port the client dials differs. Conntrack maps replies back.
+  ALT_REDIRECT="iifname \"$WAN_IF\" udp dport { ${ALT_PORTS// /, } } redirect to :$WG_PORT"
+fi
 sed -e "s|@WAN_IF@|$WAN_IF|g" -e "s|@WG_IF@|$WG_IF|g" -e "s|@WG_PORT@|$WG_PORT|g" \
+    -e "s|@ALT_REDIRECT@|$ALT_REDIRECT|g" \
     -e "s|@SSH_PORT@|$SSH_PORT|g" -e "s|@PROBE_PORT@|$PROBE_PORT|g" \
     -e "s|@WG_NET4@|$WG_NET4|g" -e "s|@WG_NET6@|$WG_NET6|g" \
     -e "s|@WG_GW4@|$WG_GW4|g" \

@@ -63,6 +63,7 @@ export interface Diagnostics {
   alwaysOn: OsToggle;
   lockdown: OsToggle;
   backendVersion: string;
+  transport: string | null;
   platform: 'android' | 'ios';
 }
 

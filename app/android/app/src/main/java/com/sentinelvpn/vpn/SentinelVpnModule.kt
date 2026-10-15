@@ -155,6 +155,7 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
           putString("alwaysOn", d.alwaysOn)
           putString("lockdown", d.lockdown)
           putString("backendVersion", d.backendVersion)
+          putString("transport", d.transport)
           putString("platform", "android")
         },
       )

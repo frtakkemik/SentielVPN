@@ -27,6 +27,8 @@ struct TunnelDoc: Equatable {
   let mtu: Int
   let persistentKeepalive: Int
   let probe: HostPort?
+  /// Extra UDP ports on the same host that the server redirects to WireGuard.
+  var altPorts: [Int] = []
 
   var ipv4Address: String {
     addresses.map { String($0.split(separator: "/")[0]) }.first(where: TunnelDoc.isIPv4) ?? ""
@@ -77,8 +79,18 @@ struct TunnelDoc: Equatable {
       probe = p
     }
 
+    var alt: [Int] = []
+    if let raw = o["altPorts"] {
+      guard let arr = raw as? [NSNumber], arr.count <= 3,
+            arr.allSatisfy({ !isBool($0) && $0.doubleValue == Double($0.intValue) && (1...65535).contains($0.intValue) && $0.intValue != ep.port }),
+            Set(arr.map(.intValue)).count == arr.count
+      else { throw Invalid(issue: "BAD_ALT_PORTS") }
+      alt = arr.map(.intValue)
+    }
+
     return TunnelDoc(endpoint: ep, serverPublicKey: sk, clientPublicKey: ck, addresses: addrs,
-                     ipv6Egress: egress, dns: dns, mtu: mtu, persistentKeepalive: keepalive, probe: probe)
+                     ipv6Egress: egress, dns: dns, mtu: mtu, persistentKeepalive: keepalive, probe: probe,
+                     altPorts: alt)
   }
 
   /// Canonical JSON for storage / providerConfiguration (re-validated on every load).
@@ -89,6 +101,7 @@ struct TunnelDoc: Equatable {
       "dns": dns, "mtu": mtu, "persistentKeepalive": persistentKeepalive,
     ]
     if let probe { o["probe"] = probe.endpointString }
+    if !altPorts.isEmpty { o["altPorts"] = altPorts }
     let data = (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])) ?? Data()
     return String(data: data, encoding: .utf8) ?? "{}"
   }

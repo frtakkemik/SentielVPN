@@ -74,6 +74,7 @@ class ProfileStore(context: Context) {
   fun delete(id: String) {
     save(list().filterNot { it.id == id })
     keys.edit().remove(id).commit()
+    prefs.edit().remove("port_$id").apply()
     if (lastProfileId() == id) setLastProfileId(null)
   }
 
@@ -106,6 +107,13 @@ class ProfileStore(context: Context) {
     prefs.edit().putBoolean(KEY_WANT_CONNECTED, want).apply()
   }
 
+  /** Port that last produced a handshake for this profile (tried first next time). */
+  fun preferredPort(id: String): Int? = prefs.getInt("port_$id", 0).takeIf { it in 1..65535 }
+
+  fun setPreferredPort(id: String, port: Int) {
+    prefs.edit().putInt("port_$id", port).apply()
+  }
+
   fun privacyAccepted(): Boolean = prefs.getBoolean(KEY_PRIVACY, false)
 
   fun setPrivacyAccepted(accepted: Boolean) {
@@ -135,6 +143,7 @@ class ProfileStore(context: Context) {
         put("mtu", d.mtu)
         put("persistentKeepalive", d.persistentKeepalive)
         d.probe?.let { put("probe", it.toEndpointString()) }
+        if (d.altPorts.isNotEmpty()) put("altPorts", JSONArray(d.altPorts))
       })
     }
   }

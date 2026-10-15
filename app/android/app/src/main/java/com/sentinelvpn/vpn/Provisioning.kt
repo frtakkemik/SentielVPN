@@ -41,6 +41,8 @@ object Provisioning {
     val mtu: Int,
     val persistentKeepalive: Int,
     val probe: HostPort?,
+    /** Extra UDP ports on the same host that the server redirects to WireGuard. */
+    val altPorts: List<Int> = emptyList(),
   ) {
     val ipv4Address: String get() = addresses.first { isIpv4(it.substringBefore('/')) }.substringBefore('/')
   }
@@ -101,7 +103,19 @@ object Provisioning {
       else -> throw InvalidProvisioning("BAD_PROBE")
     }
 
-    return Doc(endpoint, serverKey, clientKey, addresses, ipv6Egress, dns, mtu, keepalive, probe)
+    val altPorts = when (val raw = o.opt("altPorts")) {
+      null -> emptyList()
+      is JSONArray -> {
+        val ports = (0 until raw.length()).map { integral(raw.get(it)) ?: throw InvalidProvisioning("BAD_ALT_PORTS") }
+        if (ports.size > 3 || ports.any { it !in 1..65535 || it == endpoint.port } || ports.toSet().size != ports.size) {
+          throw InvalidProvisioning("BAD_ALT_PORTS")
+        }
+        ports
+      }
+      else -> throw InvalidProvisioning("BAD_ALT_PORTS")
+    }
+
+    return Doc(endpoint, serverKey, clientKey, addresses, ipv6Egress, dns, mtu, keepalive, probe, altPorts)
   }
 
   private fun stringList(raw: Any?): List<String>? {

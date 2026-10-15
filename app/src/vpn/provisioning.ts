@@ -29,6 +29,8 @@ export interface ProvisioningDoc {
   mtu: number;
   persistentKeepalive: number;
   probe: { host: string; port: number } | null;
+  /** Extra UDP ports on the same host the server redirects to WireGuard (tried in order). */
+  altPorts: number[];
 }
 
 export type ProvisioningIssue =
@@ -43,7 +45,8 @@ export type ProvisioningIssue =
   | 'BAD_DNS'
   | 'BAD_MTU'
   | 'BAD_KEEPALIVE'
-  | 'BAD_PROBE';
+  | 'BAD_PROBE'
+  | 'BAD_ALT_PORTS';
 
 export type ProvisioningResult =
   | { ok: true; doc: ProvisioningDoc }
@@ -246,6 +249,20 @@ export function validateProvisioning(
     probe = { host: p.host, port: p.port };
   }
 
+  let altPorts: number[] = [];
+  if (o.altPorts !== undefined) {
+    const a = o.altPorts;
+    if (
+      !Array.isArray(a) ||
+      a.length > 3 ||
+      !a.every(x => typeof x === 'number' && isPort(x) && x !== endpoint.port) ||
+      new Set(a).size !== a.length
+    ) {
+      return { ok: false, issue: 'BAD_ALT_PORTS' };
+    }
+    altPorts = a as number[];
+  }
+
   return {
     ok: true,
     doc: {
@@ -259,6 +276,7 @@ export function validateProvisioning(
       mtu,
       persistentKeepalive: keepalive,
       probe,
+      altPorts,
     },
   };
 }

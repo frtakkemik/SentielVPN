@@ -117,6 +117,12 @@ export function ProtectionScreen({ onOpenDoctor }: { onOpenDoctor: () => void })
           />
           <Divider />
           <CheckRow label={t.dns} value={profile.dns.join(', ')} status="info" icon="server" />
+          {d?.transport ? (
+            <>
+              <Divider />
+              <CheckRow label={t.transport} value={d.transport} status="info" icon="lock" />
+            </>
+          ) : null}
           {d ? (
             <>
               <Divider />

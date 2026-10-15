@@ -65,6 +65,11 @@ table inet sentinel {
     type filter hook output priority filter; policy accept;
   }
 
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    @ALT_REDIRECT@
+  }
+
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
     oifname "@WAN_IF@" ip saddr @WG_NET4@ masquerade

@@ -118,6 +118,8 @@ export function parseDiagnostics(raw: unknown): Diagnostics {
     alwaysOn: osToggle(o, 'alwaysOn'),
     lockdown: osToggle(o, 'lockdown'),
     backendVersion: str(o, 'backendVersion'),
+    // Older native builds may not send it; absent means unknown, not an error.
+    transport: typeof o.transport === 'string' && o.transport !== '' ? o.transport : null,
     platform,
   };
 }

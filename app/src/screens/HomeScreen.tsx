@@ -126,7 +126,11 @@ export function HomeScreen({ onOpenProtection, onOpenServers, onOpenDoctor }: {
               <View style={styles.serverText}>
                 <Text style={styles.serverName}>{selectedProfile?.name ?? t.noServer}</Text>
                 <Text style={styles.serverSub}>
-                  {selectedProfile?.endpoint ? `${t.ownServer} · ${selectedProfile.endpoint}` : t.ownServer}
+                  {up && diagnostics?.transport
+                    ? `${t.ownServer} · ${diagnostics.transport}`
+                    : selectedProfile?.endpoint
+                      ? `${t.ownServer} · ${selectedProfile.endpoint}`
+                      : t.ownServer}
                 </Text>
               </View>
               <Icon name="chevronRight" size={18} color={colors.textSubtle} />

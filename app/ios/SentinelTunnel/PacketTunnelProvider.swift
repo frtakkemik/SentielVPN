@@ -16,16 +16,39 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     // and peer details and there is no consented log sink in this release.
   }
 
+  /// Primary port first, then alternates the server redirects to WireGuard (e.g. 443).
+  private var portCandidates: [Int] = []
+  private var portIndex = 0
+  private static let handshakeWait: TimeInterval = 5
+
   override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
     let config: TunnelConfiguration
     do {
-      config = try makeConfiguration()
+      config = try makeConfiguration(portIndex: 0)
     } catch {
       completionHandler(error)
       return
     }
     adapter.start(tunnelConfiguration: config) { adapterError in
       completionHandler(adapterError.map { _ in TunnelError.startFailed })
+      if adapterError == nil { self.scheduleHandshakeCheck() }
+    }
+  }
+
+  /// On port-filtered networks the primary port gets no answer: move to the next candidate.
+  private func scheduleHandshakeCheck() {
+    guard portIndex + 1 < portCandidates.count else { return }
+    DispatchQueue.global().asyncAfter(deadline: .now() + Self.handshakeWait) {
+      self.adapter.getRuntimeConfiguration { uapi in
+        let handshake = (uapi ?? "").split(separator: "
+").contains { $0.hasPrefix("last_handshake_time_sec=") && !$0.hasSuffix("=0") }
+        guard !handshake else { return }
+        self.portIndex += 1
+        guard let next = try? self.makeConfiguration(portIndex: self.portIndex) else { return }
+        self.adapter.update(tunnelConfiguration: next) { error in
+          if error == nil { self.scheduleHandshakeCheck() }
+        }
+      }
     }
   }
 
@@ -41,11 +64,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
       return
     }
     adapter.getRuntimeConfiguration { uapi in
-      completionHandler?(Self.stats(fromUAPI: uapi ?? ""))
+      let port = self.portCandidates.isEmpty ? 0 : self.portCandidates[min(self.portIndex, self.portCandidates.count - 1)]
+      completionHandler?(Self.stats(fromUAPI: uapi ?? "", port: port))
     }
   }
 
-  private func makeConfiguration() throws -> TunnelConfiguration {
+  private func makeConfiguration(portIndex: Int) throws -> TunnelConfiguration {
     guard let proto = protocolConfiguration as? NETunnelProviderProtocol,
           let docJSON = proto.providerConfiguration?["doc"] as? String,
           let clientPublicKey = proto.providerConfiguration?["clientPublicKey"] as? String,
@@ -53,6 +77,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     else { throw TunnelError.missingConfiguration }
 
     let doc = try TunnelDoc.parse(docJSON, expectedClientPublicKey: clientPublicKey)
+    var ports = [doc.endpoint.port]
+    for p in doc.altPorts where !ports.contains(p) { ports.append(p) }
+    portCandidates = ports
+    let port = ports[min(portIndex, ports.count - 1)]
     guard let privateKeyB64 = SharedKeychain.readPrivateKey(persistentRef: keyRef),
           let privateKey = PrivateKey(base64Key: privateKeyB64),
           privateKey.publicKey.base64Key == clientPublicKey
@@ -71,7 +99,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     iface.mtu = UInt16(doc.mtu)
 
     guard let serverKey = PublicKey(base64Key: doc.serverPublicKey),
-          let endpoint = Endpoint(from: doc.endpoint.endpointString)
+          let endpoint = Endpoint(from: TunnelDoc.HostPort(host: doc.endpoint.host, port: port, kind: doc.endpoint.kind).endpointString)
     else { throw TunnelError.missingConfiguration }
     var peer = PeerConfiguration(publicKey: serverKey)
     peer.endpoint = endpoint
@@ -82,7 +110,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     return TunnelConfiguration(name: "sentinel", interface: iface, peers: [peer])
   }
 
-  static func stats(fromUAPI uapi: String) -> Data? {
+  static func stats(fromUAPI uapi: String, port: Int) -> Data? {
     var rx: UInt64 = 0, tx: UInt64 = 0, sec: UInt64 = 0, nsec: UInt64 = 0
     for line in uapi.split(separator: "\n") {
       let kv = line.split(separator: "=", maxSplits: 1).map(String.init)
@@ -97,7 +125,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
     let handshakeMs = sec > 0 ? Double(sec) * 1000 + Double(nsec) / 1_000_000 : 0
     return try? JSONSerialization.data(withJSONObject: [
-      "lastHandshakeEpochMs": handshakeMs, "rxBytes": Double(rx), "txBytes": Double(tx),
+      "lastHandshakeEpochMs": handshakeMs, "rxBytes": Double(rx), "txBytes": Double(tx), "port": port,
     ])
   }
 }
