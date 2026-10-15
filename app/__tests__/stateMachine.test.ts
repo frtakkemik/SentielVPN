@@ -83,7 +83,8 @@ describe('derivePhase', () => {
         result: { ...okProbe(T0 + 2_000), ok: false, errorCode: 'PROBE_MISMATCH' },
       },
     ]);
-    expect(derivePhase(s, T0 + 3_000)).toBe('connected');
+    // Never verified; a mismatch means traffic is not where we think it is.
+    expect(derivePhase(s, T0 + 3_000)).toBe('reconnecting');
   });
 
   it('expires verification and handshake freshness', () => {
@@ -177,15 +178,15 @@ describe('liveness probe', () => {
     expect(derivePhase(s, T0 + 91_000)).toBe('verified');
   });
 
-  it('does not count a mismatch as unreachable', () => {
-    let s = up();
-    for (const at of [30_000, 60_000]) {
-      s = vpnReducer(s, {
-        type: 'probeCompleted',
-        result: { ...unreachable(T0 + at), errorCode: 'PROBE_MISMATCH' },
-      });
-    }
-    expect(derivePhase(s, T0 + 61_000)).toBe('connected');
+  it('treats a single mismatch as not verified immediately, and recovers on a good probe', () => {
+    let s = vpnReducer(up(), {
+      type: 'probeCompleted',
+      result: { ...unreachable(T0 + 30_000), errorCode: 'PROBE_MISMATCH' },
+    });
+    expect(s.probeFailures).toBe(0); // not part of the unreachable streak
+    expect(derivePhase(s, T0 + 31_000)).toBe('reconnecting');
+    s = vpnReducer(s, { type: 'probeCompleted', result: okProbe(T0 + 40_000) });
+    expect(derivePhase(s, T0 + 41_000)).toBe('verified');
   });
 
   it('resets the streak for a new session', () => {

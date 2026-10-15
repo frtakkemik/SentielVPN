@@ -129,6 +129,52 @@ static void (^Settle(RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock rejec
   [SentinelVpnManager.shared networkReport:Settle(resolve, reject)];
 }
 
+- (void)getWifiGuard:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  // iOS gives apps no background view of Wi-Fi security; not offered there.
+  resolve(@{ @"supported" : @NO, @"enabled" : @NO, @"notificationsAllowed" : @NO });
+}
+
+- (void)setWifiGuard:(BOOL)enabled resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  reject(@"UNKNOWN", @"UNKNOWN", nil);
+}
+
+- (void)getHistory:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  // The timeline is Android-only so far; report it as unsupported instead of empty.
+  resolve(@{ @"enabled" : @NO, @"supported" : @NO, @"events" : @[] });
+}
+
+- (void)recordHistoryEvent:(NSString *)type profileId:(NSString *)profileId
+{
+}
+
+- (void)setHistoryEnabled:(BOOL)enabled resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  resolve(nil);
+}
+
+- (void)clearHistory:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  resolve(nil);
+}
+
+- (void)getSecurityReport:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [SentinelVpnManager.shared securityReport:Settle(resolve, reject)];
+}
+
+- (void)openSystemSettings:(NSString *)page
+{
+  // iOS has one public settings URL (this app's page).
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:UIApplicationOpenSettingsURLString]
+                                       options:@{}
+                             completionHandler:nil];
+  });
+}
+
 - (void)setTransportMode:(NSString *)profileId mode:(NSString *)mode resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   [SentinelVpnManager.shared setTransportMode:profileId mode:mode done:Settle(resolve, reject)];

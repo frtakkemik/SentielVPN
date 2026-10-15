@@ -7,9 +7,22 @@ import {
   parseNetworkReport,
   parseProbeResult,
   parseProfile,
+  parseHistory,
+  parseSecurityReport,
   parseTunnelStatus,
 } from './nativeGuards';
-import type { Diagnostics, NetworkReport, ProbeResult, Profile, TransportMode, TunnelStatus } from './types';
+import type {
+  Diagnostics,
+  HistoryData,
+  NetworkReport,
+  ProbeResult,
+  Profile,
+  SecurityReport,
+  SystemSettingsPage,
+  TransportMode,
+  TunnelStatus,
+  WifiGuardState,
+} from './types';
 
 export interface Unsubscribe {
   (): void;
@@ -35,6 +48,14 @@ export interface VpnProvider {
   copyPublicKey(profileId: string): Promise<void>;
   scanQrCode(): Promise<string>;
   getNetworkReport(): Promise<NetworkReport>;
+  getSecurityReport(): Promise<SecurityReport>;
+  getHistory(): Promise<HistoryData>;
+  recordHistoryEvent(type: 'verified' | 'unverified', profileId: string): void;
+  setHistoryEnabled(enabled: boolean): Promise<void>;
+  clearHistory(): Promise<void>;
+  getWifiGuard(): Promise<WifiGuardState>;
+  setWifiGuard(enabled: boolean): Promise<void>;
+  openSystemSettings(page: SystemSettingsPage): void;
   setTransportMode(profileId: string, mode: TransportMode): Promise<void>;
   getPrivacyAccepted(): Promise<boolean>;
   setPrivacyAccepted(accepted: boolean): Promise<void>;
@@ -127,6 +148,45 @@ export class NativeVpnProvider implements VpnProvider {
     return call(async () => parseNetworkReport(await this.native.getNetworkReport()));
   }
 
+  getSecurityReport() {
+    return call(async () => parseSecurityReport(await this.native.getSecurityReport()));
+  }
+
+  getHistory() {
+    return call(async () => parseHistory(await this.native.getHistory()));
+  }
+
+  recordHistoryEvent(type: 'verified' | 'unverified', profileId: string) {
+    this.native.recordHistoryEvent(type, profileId);
+  }
+
+  setHistoryEnabled(enabled: boolean) {
+    return call(() => this.native.setHistoryEnabled(enabled));
+  }
+
+  clearHistory() {
+    return call(() => this.native.clearHistory());
+  }
+
+  getWifiGuard() {
+    return call(async () => {
+      const o = (await this.native.getWifiGuard()) as Partial<WifiGuardState> | null;
+      return {
+        supported: o?.supported === true,
+        enabled: o?.enabled === true,
+        notificationsAllowed: o?.notificationsAllowed === true,
+      };
+    });
+  }
+
+  setWifiGuard(enabled: boolean) {
+    return call(() => this.native.setWifiGuard(enabled));
+  }
+
+  openSystemSettings(page: SystemSettingsPage) {
+    this.native.openSystemSettings(page);
+  }
+
   setTransportMode(profileId: string, mode: TransportMode) {
     return call(() => this.native.setTransportMode(profileId, mode));
   }
@@ -213,6 +273,26 @@ export class UnavailableVpnProvider implements VpnProvider {
   getNetworkReport() {
     return this.fail();
   }
+  getSecurityReport() {
+    return this.fail();
+  }
+  getHistory() {
+    return this.fail();
+  }
+  recordHistoryEvent() {}
+  setHistoryEnabled() {
+    return this.fail();
+  }
+  clearHistory() {
+    return this.fail();
+  }
+  getWifiGuard() {
+    return this.fail();
+  }
+  setWifiGuard() {
+    return this.fail();
+  }
+  openSystemSettings() {}
   setTransportMode() {
     return this.fail();
   }

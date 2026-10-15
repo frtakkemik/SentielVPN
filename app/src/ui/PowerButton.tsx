@@ -115,7 +115,7 @@ export function PowerButton({
           pressed && styles.pressed,
           disabled && styles.disabled,
         ]}>
-        <Icon name={protectedNow ? 'shieldCheck' : phase === 'failed' ? 'shieldAlert' : 'power'} size={56} color={color} strokeWidth={1.6} />
+        <Icon name={phase === 'verified' ? 'shieldCheck' : protectedNow ? 'shield' : phase === 'failed' ? 'shieldAlert' : 'power'} size={56} color={color} strokeWidth={1.6} />
       </Pressable>
     </View>
   );

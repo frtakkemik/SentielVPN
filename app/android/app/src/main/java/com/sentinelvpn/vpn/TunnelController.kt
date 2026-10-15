@@ -75,6 +75,8 @@ object TunnelController {
   private lateinit var appContext: Context
   lateinit var store: ProfileStore
     private set
+  lateinit var history: HistoryStore
+    private set
   private val backend: GoBackend by lazy { GoBackend(appContext) }
   // AmneziaWG lives in the :stealth process (two Go runtimes cannot share one process).
   private val awg: RemoteAwgTransport by lazy { RemoteAwgTransport(appContext) { onExternalDown() } }
@@ -103,6 +105,7 @@ object TunnelController {
   /** Revoked by the user or taken over by another VPN app: respect it, don't auto-resume. */
   private fun onExternalDown() {
     store.setWantConnected(false)
+    history.record("down_external", activeProfileId ?: "")
     activeProfileId = null
     activeCandidate = null
     publish("down", "", VpnErrors.TUNNEL_STOPPED_EXTERNALLY)
@@ -113,14 +116,20 @@ object TunnelController {
     if (::appContext.isInitialized) return
     appContext = context.applicationContext
     store = ProfileStore(appContext)
+    history = HistoryStore(appContext)
+    // If a session was open when the process died, its end time is unknown; the timeline says so.
+    history.record("app_start")
     // The OS can start either VpnService on its own (Always-on VPN, boot). Reconnect the last profile.
     val alwaysOn = {
       val id = store.lastProfileId() ?: store.list().firstOrNull { it.complete }?.id
+      if (id != null) history.record("always_on", id)
       if (id != null) connect(id) { err -> if (err != null) Log.w(TAG, "always-on start failed: ${err.code}") }
     }
     // Only the WireGuard VpnService is registered for always-on; the AmneziaWG one has no
     // VpnService intent filter (manifest), so the OS always starts here and we pick the transport.
     GoBackend.setAlwaysOnCallback { alwaysOn() }
+    // Re-arm the untrusted Wi-Fi alert (its OS registration is lost on reboot/update/force-stop).
+    WifiGuard.register(appContext)
     resumeIfWanted()
   }
 
@@ -178,11 +187,13 @@ object TunnelController {
         activeProfileId = profileId
         store.setLastProfileId(profileId)
         store.setWantConnected(true)
+        history.record("up", profileId, activeCandidate?.label ?: "")
         publish("up", profileId, "")
         done(null)
       } catch (e: Exception) {
         val err = toVpnException(e)
         Log.w(TAG, "connect failed: ${err.code}") // code only — never the config or exception text
+        history.record("connect_failed", profileId, err.code)
         val stillUp = isAnyUp()
         if (stillUp && activeProfileId != null) {
           publish("up", activeProfileId!!, err.code)
@@ -203,6 +214,7 @@ object TunnelController {
       try {
         publish("disconnecting", activeProfileId ?: "", "")
         downAll()
+        history.record("down_user", activeProfileId ?: "")
         activeProfileId = null
         activeCandidate = null
         publish("down", "", "")

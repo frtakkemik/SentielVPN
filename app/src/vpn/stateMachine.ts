@@ -154,7 +154,10 @@ export function derivePhase(state: VpnState, nowMs: number): VpnPhase {
     }
     if (
       !isHandshakeFresh(state, nowMs) ||
-      state.probeFailures >= PROBE_FAILS_FOR_RECONNECTING
+      state.probeFailures >= PROBE_FAILS_FOR_RECONNECTING ||
+      // A probe answered from the wrong tunnel address is not a flaky network: traffic is
+      // not going where we think. Do not wait for a second sample.
+      (state.probe !== null && !state.probe.ok && state.probe.errorCode === 'PROBE_MISMATCH')
     ) {
       return 'reconnecting';
     }

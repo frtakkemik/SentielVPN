@@ -65,7 +65,9 @@ Sonra `%USERPROFILE%\.gradle\gradle.properties` içine `SENTINEL_UPLOAD_STORE_FI
 | E6 | BYO sunucu kurulum rehberi (uygulama içi, adım adım) | ✅ + tekrarlanabilir sunucu paketi (`scripts/package-server.sh`, SHA-256) |
 | E7 | Gizlilik politikası (TR/EN) | ✅ uygulama içi + web kopyası (`scripts/gen-legal-md.js`) |
 | E10 | **QR davet akışı**: sunucu tek kullanımlık davet QR'ı üretir, uygulama okutunca açık anahtarını kendisi kaydeder (cihaz başına SSH yok; mağaza incelemesi için de gerekli) | ✅ Android cihazda uçtan uca (A20, H7) · iOS kodu yazıldı, derlenmedi |
-| E8 | Açık test maddeleri: A7, A8, A10, A14, A15, H3, H6 | ⏳ cihaz testi |
+| E8 | Açık test maddeleri | ✅ A14, H3, H6 · ⚠️ A7/A8 kısmen (gerçek mobil veri testi VPS ister) · ⏳ A10, A15, A24 |
+| E11 | Farklılaştırıcı özellikler: Güvenlik denetimi, Koruma geçmişi, Hızlı Ayarlar kutucuğu, Güvenilmeyen Wi-Fi uyarısı | ✅ Android cihazda (A21–A23) · A24 açık Wi-Fi'de denenecek · iOS'ta "desteklenmiyor" olarak raporlanır |
+| E12 | Mağaza görselleri: 512 px ikon, 1024×500 tanıtım | ✅ `docs/store/assets/` · 👤 ekran görüntüleri inceleme sunucusuyla |
 | E9 | iOS: AmneziaWG yok (v1'de yalnızca WireGuard + alternatif port) | bilinçli kapsam dışı |
 
 ## 4. Sürüm sırası

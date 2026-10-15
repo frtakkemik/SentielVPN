@@ -178,6 +178,15 @@ public final class SentinelVpnManager: NSObject {
 
   /// Network facts for the Connection Doctor. iOS exposes no captive-portal flag or other
   /// apps' VPNs to us, so those are reported as unknown/false rather than guessed.
+  /// iOS gives apps no view of routes, VPN DNS or battery policy: report "unknown" rather than guess.
+  @objc public func securityReport(_ done: @escaping Done) {
+    done([
+      "tunnelIsDefault": "unknown", "defaultRouteV4": "unknown", "defaultRouteV6": "unknown",
+      "vpnDns": [String](), "vpnDnsKnown": false, "privateDns": "unknown", "privateDnsServer": "",
+      "batteryUnrestricted": "unknown", "wifiSecurity": "unknown", "vendor": "Apple",
+    ], nil)
+  }
+
   @objc public func networkReport(_ done: @escaping Done) {
     let monitor = NWPathMonitor()
     monitor.pathUpdateHandler = { path in

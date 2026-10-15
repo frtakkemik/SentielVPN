@@ -15,11 +15,17 @@ Server profiles: server address, the server’s and your device’s public keys,
 
 Your device’s private key is generated on the device, stored encrypted with the Android Keystore or the iOS Keychain, and never leaves the device. This data is excluded from system backups.
 
+Protection history: when the tunnel opened and closed, why, and which connection method was used. It never contains addresses you visit, is deleted after 7 days, and can be turned off or deleted in Settings.
+
 Deleting a profile or uninstalling the app removes this data from the device.
 
 ## Camera
 
 The camera opens only when you tap "Scan QR code", to read the QR code with your server details. Images are processed on the device; they are not stored or sent anywhere.
+
+## Notifications and network information
+
+If you turn on the "Untrusted Wi-Fi alert", the app reads only the encryption type of the Wi-Fi network you join (not its name, not your location) and, when needed, shows a notification on your device. The security audit likewise reads only the device’s own settings. None of this leaves the device.
 
 ## Your internet traffic
 

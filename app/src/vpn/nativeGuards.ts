@@ -6,13 +6,17 @@
 import { parseErrorCode, VpnError } from './errors';
 import type {
   Diagnostics,
+  HistoryData,
   NetworkReport,
   OsToggle,
   ProbeResult,
   Profile,
+  SecurityReport,
+  TriState,
   TunnelState,
   TunnelStatus,
 } from './types';
+import { HISTORY_EVENT_TYPES, type HistoryEventType } from './history';
 
 type Obj = Record<string, unknown>;
 
@@ -142,6 +146,47 @@ export function parseNetworkReport(raw: unknown): NetworkReport {
     otherVpn: otherVpn === 'yes' || otherVpn === 'no' ? otherVpn : 'unknown',
     vpnPermission: bool(o, 'vpnPermission'),
   };
+}
+
+const tri = (v: unknown): TriState => (v === 'yes' || v === 'no' ? v : 'unknown');
+
+export function parseSecurityReport(raw: unknown): SecurityReport {
+  const o = asObject(raw);
+  const pd = o.privateDns;
+  const wifi = o.wifiSecurity;
+  return {
+    tunnelIsDefault: tri(o.tunnelIsDefault),
+    defaultRouteV4: tri(o.defaultRouteV4),
+    defaultRouteV6: tri(o.defaultRouteV6),
+    vpnDns: o.vpnDnsKnown === true ? strArray(o, 'vpnDns') : null,
+    privateDns: pd === 'off' || pd === 'opportunistic' || pd === 'strict' ? pd : 'unknown',
+    privateDnsServer: typeof o.privateDnsServer === 'string' && o.privateDnsServer ? o.privateDnsServer : null,
+    batteryUnrestricted: tri(o.batteryUnrestricted),
+    wifiSecurity: wifi === 'open' || wifi === 'wep' || wifi === 'secure' || wifi === 'none' ? wifi : 'unknown',
+    vendor: typeof o.vendor === 'string' ? o.vendor.slice(0, 40) : '',
+  };
+}
+
+export function parseHistory(raw: unknown): HistoryData {
+  const o = asObject(raw);
+  const list = Array.isArray(o.events) ? o.events : [];
+  const events = list.flatMap(item => {
+    if (typeof item !== 'object' || item === null) {
+      return [];
+    }
+    const e = item as Record<string, unknown>;
+    const type = e.type as HistoryEventType;
+    if (typeof e.t !== 'number' || !Number.isFinite(e.t) || !HISTORY_EVENT_TYPES.includes(type)) {
+      return [];
+    }
+    return [{
+      t: e.t,
+      type,
+      profileId: typeof e.profileId === 'string' ? e.profileId : '',
+      detail: typeof e.detail === 'string' ? e.detail.slice(0, 64) : '',
+    }];
+  });
+  return { enabled: o.enabled === true, supported: o.supported !== false, events };
 }
 
 export function parseProbeResult(raw: unknown): ProbeResult {

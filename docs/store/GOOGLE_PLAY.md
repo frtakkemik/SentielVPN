@@ -22,6 +22,10 @@ NEDEN FARKLI
 • Bağlantı Doktoru: bağlanamadığında sorunu adım adım bulur (Wi-Fi giriş sayfası, başka VPN uygulaması, izin, sunucu yanıtı) ve ne yapman gerektiğini söyler.
 • Erişim engeli modu: VPN trafiğinin engellendiği ağlarda bağlantıyı AmneziaWG ile olağan UDP trafiğine benzeterek dener. Engellemeyi zorlaştırır; garanti değildir.
 • Otomatik port değişimi: ana port engelliyse alternatif portu dener.
+• Güvenlik denetimi: tek dokunuşla DNS/IPv6 sızıntısı, kill switch, pil optimizasyonu ve Özel DNS çakışmasını cihazın kendi ayarlarından kontrol eder; her sorun için tek dokunuş düzeltme.
+• Koruma geçmişi: ne zaman korunduğunu ve bağlantının neden kesildiğini gösterir — yalnızca cihazında, 7 gün.
+• Güvenilmeyen Wi-Fi uyarısı: VPN kapalıyken şifresiz bir ağa bağlanırsan uyarır.
+• Hızlı Ayarlar kutucuğu ve QR davetle cihaz ekleme (sunucuya SSH gerekmez).
 
 GİZLİLİK
 • Hesap yok, reklam yok, analitik veya hata raporlama SDK'sı yok.
@@ -49,6 +53,10 @@ WHY IT IS DIFFERENT
 • Connection Doctor: when you cannot connect, it finds the cause step by step (Wi-Fi sign-in page, another VPN app, permission, server answer) and tells you what to do.
 • Blocking-resistant mode: on networks that block VPN traffic, tries AmneziaWG, which makes the traffic look like ordinary UDP. Makes blocking harder; it is not a guarantee.
 • Automatic port switching: if the main port is blocked, an alternate port is tried.
+• Security audit: one tap checks DNS/IPv6 leaks, the kill switch, battery optimisation and Private DNS conflicts from the device's own settings, with a one-tap fix for each.
+• Protection history: shows when you were protected and why the connection dropped — on your device only, 7 days.
+• Untrusted Wi-Fi alert: warns you when you join an unencrypted network with the VPN off.
+• Quick Settings tile, and adding devices with a QR invite (no SSH to the server).
 
 PRIVACY
 • No account, no ads, no analytics or crash-reporting SDK.
@@ -86,8 +94,12 @@ HONEST NOTES
 - **Target audience:** 13+ (not designed for children). **Ads:** none. **In-app purchases:** none.
 - **Content rating (IARC):** utility, no user-generated content, no sharing, no location → "Everyone"/PEGI 3 expected.
 - **App access (reviewer):** "The app connects to a server the user runs. For review: Servers → Add server → Scan invite QR code → scan the attached QR → Connect → approve the VPN prompt." Attach a fresh invite from the dedicated **review server** (RELEASE_PLAN U7): `sentinel-peer invite play-review 168` (7 days; one invite per reviewer device — attach 2–3). Keep the server running during review.
-- **Permissions:** `CAMERA` — QR scanning only, requested when the user taps "Scan QR code". `INTERNET`.
+- **Permissions:** `CAMERA` — QR scanning only, requested when the user taps "Scan QR code". `POST_NOTIFICATIONS` — only for the opt-in untrusted Wi-Fi alert, requested when the user turns it on. `RECEIVE_BOOT_COMPLETED` — re-arms that alert after a reboot. `INTERNET`, `ACCESS_NETWORK_STATE`.
 - **Foreground service:** none declared (the VPN runs as a bound `VpnService`).
+
+## Graphics
+- `docs/store/assets/icon-512.png` (512×512, full bleed; Play applies the mask) and `feature-1024x500.png`, rendered from `assets/src/*.html` with headless Edge/Chrome (`--screenshot --window-size=…`).
+- 👤 Phone screenshots (2–8): take them on the review server (U7) so no private details show: Home (verified), Live proof, Security audit, Protection history, Servers (invite), Connection Doctor.
 
 ## Build to upload
 ```powershell

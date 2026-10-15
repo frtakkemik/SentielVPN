@@ -21,7 +21,19 @@ import {
   vpnReducer,
   type VpnState,
 } from './stateMachine';
-import type { Diagnostics, NetworkReport, ProbeResult, Profile, TransportMode, VpnErrorCode, VpnPhase } from './types';
+import type {
+  Diagnostics,
+  HistoryData,
+  NetworkReport,
+  ProbeResult,
+  Profile,
+  SecurityReport,
+  SystemSettingsPage,
+  TransportMode,
+  VpnErrorCode,
+  VpnPhase,
+  WifiGuardState,
+} from './types';
 import type { VpnProvider } from './VpnProvider';
 
 const DIAGNOSTICS_POLL_MS = 2_000;
@@ -58,6 +70,13 @@ export interface VpnContextValue {
   copyPublicKey(profileId: string): Promise<void>;
   scanQrCode(): Promise<string>;
   getNetworkReport(): Promise<NetworkReport>;
+  getSecurityReport(): Promise<SecurityReport>;
+  getHistory(): Promise<HistoryData>;
+  setHistoryEnabled(enabled: boolean): Promise<void>;
+  clearHistory(): Promise<void>;
+  getWifiGuard(): Promise<WifiGuardState>;
+  setWifiGuard(enabled: boolean): Promise<void>;
+  openSystemSettings(page: SystemSettingsPage): void;
   setTransportMode(profileId: string, mode: TransportMode): Promise<void>;
 }
 
@@ -227,6 +246,19 @@ export function VpnProviderRoot({
 
   const phase = derivePhase(state, nowMs);
 
+  // Only the UI knows when verification is gained or lost; record exactly those transitions.
+  const lastVerified = useRef(false);
+  const historyProfileId = state.status?.activeProfileId ?? '';
+  useEffect(() => {
+    const verified = phase === 'verified';
+    if (verified && !lastVerified.current) {
+      provider.recordHistoryEvent('verified', historyProfileId);
+    } else if (!verified && lastVerified.current && phase === 'reconnecting') {
+      provider.recordHistoryEvent('unverified', historyProfileId);
+    }
+    lastVerified.current = verified;
+  }, [phase, provider, historyProfileId]);
+
   const selectedProfile =
     profiles.find(p => p.id === (activeProfileId ?? selectedId) && p.complete) ??
     profiles.find(p => p.selected && p.complete) ??
@@ -367,6 +399,13 @@ export function VpnProviderRoot({
       copyPublicKey: (id: string) => provider.copyPublicKey(id),
       scanQrCode: () => provider.scanQrCode(),
       getNetworkReport: () => provider.getNetworkReport(),
+      getSecurityReport: () => provider.getSecurityReport(),
+      getHistory: () => provider.getHistory(),
+      setHistoryEnabled: (enabled: boolean) => provider.setHistoryEnabled(enabled),
+      clearHistory: () => provider.clearHistory(),
+      getWifiGuard: () => provider.getWifiGuard(),
+      setWifiGuard: (enabled: boolean) => provider.setWifiGuard(enabled),
+      openSystemSettings: (page: SystemSettingsPage) => provider.openSystemSettings(page),
       setTransportMode: async (id: string, mode: TransportMode) => {
         await provider.setTransportMode(id, mode);
         await refreshProfiles();

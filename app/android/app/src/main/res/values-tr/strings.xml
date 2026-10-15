@@ -2,4 +2,12 @@
     <string name="qr_hint">Sunucunun gösterdiği QR kodu çerçeveye hizala</string>
     <string name="qr_privacy">Görüntü kaydedilmez; yalnızca QR içeriği okunur.</string>
     <string name="qr_cancel">Vazgeç</string>
+    <string name="tile_on">Tünel açık</string>
+    <string name="tile_connecting">Bağlanıyor…</string>
+    <string name="tile_disconnecting">Kesiliyor…</string>
+    <string name="tile_off">Kapalı</string>
+    <string name="wifi_channel">Güvenilmeyen Wi-Fi uyarıları</string>
+    <string name="wifi_alert_title">Bu Wi-Fi şifresiz</string>
+    <string name="wifi_alert_body">Bu ağdaki herkes trafiğini görebilir. Sentinel kapalı — korumayı aç.</string>
+    <string name="wifi_alert_connect">Bağlan</string>
 </resources>

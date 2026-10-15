@@ -77,6 +77,35 @@ export interface Diagnostics {
   platform: 'android' | 'ios';
 }
 
+export type TriState = 'yes' | 'no' | 'unknown';
+
+export interface SecurityReport {
+  tunnelIsDefault: TriState;
+  defaultRouteV4: TriState;
+  defaultRouteV6: TriState;
+  /** null = could not be read (no VPN network). */
+  vpnDns: string[] | null;
+  privateDns: 'off' | 'opportunistic' | 'strict' | 'unknown';
+  privateDnsServer: string | null;
+  batteryUnrestricted: TriState;
+  wifiSecurity: 'open' | 'wep' | 'secure' | 'none' | 'unknown';
+  vendor: string;
+}
+
+export interface HistoryData {
+  enabled: boolean;
+  supported: boolean;
+  events: import('./history').HistoryEvent[];
+}
+
+export interface WifiGuardState {
+  supported: boolean;
+  enabled: boolean;
+  notificationsAllowed: boolean;
+}
+
+export type SystemSettingsPage = 'battery' | 'privateDns' | 'autostart' | 'notifications' | 'appDetails';
+
 export interface NetworkReport {
   hasNetwork: boolean;
   validated: boolean;

@@ -79,6 +79,48 @@ export type NativeProbeResult = {
 };
 
 /** Facts about the device's networks for the Connection Doctor. No identifiers (SSID, IPs) included. */
+/** Read from the device itself; tri-state strings are 'yes' | 'no' | 'unknown'. */
+export type NativeSecurityReport = {
+  /** The system default network is a VPN (ours when our tunnel is up). */
+  tunnelIsDefault: string;
+  /** The VPN network routes 0.0.0.0/0 and ::/0 (full tunnel). */
+  defaultRouteV4: string;
+  defaultRouteV6: string;
+  /** DNS servers of the VPN network; vpnDnsKnown=false when there is none to read. */
+  vpnDns: string[];
+  vpnDnsKnown: boolean;
+  /** 'off' | 'opportunistic' | 'strict' | 'unknown' (Android Private DNS). */
+  privateDns: string;
+  privateDnsServer: string;
+  /** Exempt from battery optimisation. */
+  batteryUnrestricted: string;
+  /** Underlying Wi-Fi: 'open' | 'wep' | 'secure' | 'none' (not on Wi-Fi) | 'unknown'. */
+  wifiSecurity: string;
+  vendor: string;
+};
+
+export type NativeHistoryEvent = {
+  t: number;
+  /** See HistoryStore.TYPES / src/vpn/history.ts. */
+  type: string;
+  profileId: string;
+  detail: string;
+};
+
+export type NativeHistory = {
+  enabled: boolean;
+  /** false where the platform does not implement the timeline yet (iOS). */
+  supported: boolean;
+  events: NativeHistoryEvent[];
+};
+
+export type NativeWifiGuard = {
+  /** Needs Android 12+ (link-layer security type); false on iOS. */
+  supported: boolean;
+  enabled: boolean;
+  notificationsAllowed: boolean;
+};
+
 export type NativeNetworkReport = {
   /** A non-VPN network with INTERNET capability exists. */
   hasNetwork: boolean;
@@ -132,6 +174,18 @@ export interface Spec extends TurboModule {
   scanQrCode(): Promise<string>;
 
   getNetworkReport(): Promise<NativeNetworkReport>;
+  getSecurityReport(): Promise<NativeSecurityReport>;
+  /** On-device protection timeline (never transmitted; 7 days). */
+  getHistory(): Promise<NativeHistory>;
+  /** UI-observed events only: 'verified' | 'unverified'. */
+  recordHistoryEvent(type: string, profileId: string): void;
+  setHistoryEnabled(enabled: boolean): Promise<void>;
+  clearHistory(): Promise<void>;
+  /** Untrusted Wi-Fi alert (opt-in). */
+  getWifiGuard(): Promise<NativeWifiGuard>;
+  setWifiGuard(enabled: boolean): Promise<void>;
+  /** 'battery' | 'privateDns' | 'autostart' | 'notifications' | 'appDetails' */
+  openSystemSettings(page: string): void;
   setTransportMode(profileId: string, mode: string): Promise<void>;
 
   getPrivacyAccepted(): Promise<boolean>;

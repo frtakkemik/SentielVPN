@@ -24,6 +24,7 @@ export const privacyPolicy: Record<'tr' | 'en', PolicySection[]> = {
       body: [
         'Sunucu profilleri: sunucu adresi, sunucunun ve cihazınızın açık anahtarları, tünel adresleri ve bağlantı tercihleri.',
         'Cihazınızın özel anahtarı cihazda üretilir; Android’de Keystore, iOS’ta Keychain ile şifrelenerek saklanır ve cihazdan hiç çıkmaz. Bu veriler sistem yedeklerine dahil edilmez.',
+        'Koruma geçmişi: tünelin ne zaman açılıp kapandığı, nedeni ve kullanılan bağlantı yöntemi. Ziyaret ettiğiniz adresleri içermez, 7 gün sonra silinir, ayarlardan kapatılabilir ve silinebilir.',
         'Bir profili sildiğinizde veya uygulamayı kaldırdığınızda bu veriler cihazdan silinir.',
       ],
     },
@@ -31,6 +32,12 @@ export const privacyPolicy: Record<'tr' | 'en', PolicySection[]> = {
       title: 'Kamera',
       body: [
         'Kamera yalnızca siz "QR kodu okut"a dokunduğunuzda, sunucu bilgisini içeren QR kodu okumak için açılır. Görüntüler cihazda işlenir; kaydedilmez ve hiçbir yere gönderilmez.',
+      ],
+    },
+    {
+      title: 'Bildirimler ve ağ bilgisi',
+      body: [
+        '"Güvenilmeyen Wi-Fi uyarısı"nı açarsanız uygulama, bağlandığınız Wi-Fi ağının yalnızca şifreleme türünü okur (ağ adını ve konumunuzu okumaz) ve gerekirse cihazınızda bir bildirim gösterir. Güvenlik denetimi de yalnızca cihazın kendi ayarlarını okur. Bu bilgiler cihazdan çıkmaz.',
       ],
     },
     {
@@ -72,6 +79,7 @@ export const privacyPolicy: Record<'tr' | 'en', PolicySection[]> = {
       body: [
         'Server profiles: server address, the server’s and your device’s public keys, tunnel addresses and connection preferences.',
         'Your device’s private key is generated on the device, stored encrypted with the Android Keystore or the iOS Keychain, and never leaves the device. This data is excluded from system backups.',
+        'Protection history: when the tunnel opened and closed, why, and which connection method was used. It never contains addresses you visit, is deleted after 7 days, and can be turned off or deleted in Settings.',
         'Deleting a profile or uninstalling the app removes this data from the device.',
       ],
     },
@@ -79,6 +87,12 @@ export const privacyPolicy: Record<'tr' | 'en', PolicySection[]> = {
       title: 'Camera',
       body: [
         'The camera opens only when you tap "Scan QR code", to read the QR code with your server details. Images are processed on the device; they are not stored or sent anywhere.',
+      ],
+    },
+    {
+      title: 'Notifications and network information',
+      body: [
+        'If you turn on the "Untrusted Wi-Fi alert", the app reads only the encryption type of the Wi-Fi network you join (not its name, not your location) and, when needed, shows a notification on your device. The security audit likewise reads only the device’s own settings. None of this leaves the device.',
       ],
     },
     {

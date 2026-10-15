@@ -15,11 +15,17 @@ Sunucu profilleri: sunucu adresi, sunucunun ve cihazınızın açık anahtarlar�
 
 Cihazınızın özel anahtarı cihazda üretilir; Android’de Keystore, iOS’ta Keychain ile şifrelenerek saklanır ve cihazdan hiç çıkmaz. Bu veriler sistem yedeklerine dahil edilmez.
 
+Koruma geçmişi: tünelin ne zaman açılıp kapandığı, nedeni ve kullanılan bağlantı yöntemi. Ziyaret ettiğiniz adresleri içermez, 7 gün sonra silinir, ayarlardan kapatılabilir ve silinebilir.
+
 Bir profili sildiğinizde veya uygulamayı kaldırdığınızda bu veriler cihazdan silinir.
 
 ## Kamera
 
 Kamera yalnızca siz "QR kodu okut"a dokunduğunuzda, sunucu bilgisini içeren QR kodu okumak için açılır. Görüntüler cihazda işlenir; kaydedilmez ve hiçbir yere gönderilmez.
+
+## Bildirimler ve ağ bilgisi
+
+"Güvenilmeyen Wi-Fi uyarısı"nı açarsanız uygulama, bağlandığınız Wi-Fi ağının yalnızca şifreleme türünü okur (ağ adını ve konumunuzu okumaz) ve gerekirse cihazınızda bir bildirim gösterir. Güvenlik denetimi de yalnızca cihazın kendi ayarlarını okur. Bu bilgiler cihazdan çıkmaz.
 
 ## İnternet trafiğiniz
 

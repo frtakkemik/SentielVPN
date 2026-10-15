@@ -253,6 +253,131 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
     )
   }
 
+  override fun getHistory(promise: Promise) = guard(promise) {
+    val h = TunnelController.history
+    promise.resolve(
+      Arguments.createMap().apply {
+        putBoolean("enabled", h.enabled)
+        putBoolean("supported", true)
+        putArray(
+          "events",
+          Arguments.createArray().apply {
+            h.list().forEach { e ->
+              pushMap(
+                Arguments.createMap().apply {
+                  putDouble("t", e.t.toDouble())
+                  putString("type", e.type)
+                  putString("profileId", e.profileId)
+                  putString("detail", e.detail)
+                },
+              )
+            }
+          },
+        )
+      },
+    )
+  }
+
+  /** Only the UI knows when verification is gained or lost; it may record exactly those two. */
+  override fun recordHistoryEvent(type: String, profileId: String) {
+    if (type == "verified" || type == "unverified") TunnelController.history.record(type, profileId)
+  }
+
+  override fun setHistoryEnabled(enabled: Boolean, promise: Promise) = guard(promise) {
+    TunnelController.history.enabled = enabled
+    promise.resolve(null)
+  }
+
+  override fun clearHistory(promise: Promise) = guard(promise) {
+    TunnelController.history.clear()
+    promise.resolve(null)
+  }
+
+  override fun getWifiGuard(promise: Promise) = guard(promise) {
+    promise.resolve(
+      Arguments.createMap().apply {
+        putBoolean("supported", WifiGuard.supported)
+        putBoolean("enabled", WifiGuard.isEnabled(ctx))
+        putBoolean("notificationsAllowed", WifiGuard.notificationsAllowed(ctx))
+      },
+    )
+  }
+
+  override fun setWifiGuard(enabled: Boolean, promise: Promise) = guard(promise) {
+    if (enabled && !WifiGuard.supported) throw VpnException(VpnErrors.UNKNOWN, "unsupported")
+    WifiGuard.setEnabled(ctx, enabled)
+    promise.resolve(null)
+  }
+
+  override fun getSecurityReport(promise: Promise) = guard(promise) {
+    val cm = ctx.getSystemService(ConnectivityManager::class.java)
+    var vpnLp: android.net.LinkProperties? = null
+    var wifiCaps: NetworkCapabilities? = null
+    @Suppress("DEPRECATION")
+    for (network in cm.allNetworks) {
+      val caps = cm.getNetworkCapabilities(network) ?: continue
+      if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+        vpnLp = cm.getLinkProperties(network)
+      } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+        wifiCaps = caps
+      }
+    }
+    val defaultIsVpn = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+      ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    val defaults = vpnLp?.routes.orEmpty().filter { it.isDefaultRoute }
+    fun tri(known: Boolean, v: Boolean) = if (!known) "unknown" else if (v) "yes" else "no"
+    val lp = vpnLp
+    val privateDns = when {
+      lp == null -> "unknown"
+      lp.privateDnsServerName != null -> "strict"
+      lp.isPrivateDnsActive -> "opportunistic"
+      else -> "off"
+    }
+    val power = ctx.getSystemService(android.os.PowerManager::class.java)
+    val wifi = when {
+      wifiCaps == null -> "none"
+      android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S -> "unknown"
+      else -> when ((wifiCaps.transportInfo as? android.net.wifi.WifiInfo)?.currentSecurityType) {
+        android.net.wifi.WifiInfo.SECURITY_TYPE_OPEN -> "open"
+        android.net.wifi.WifiInfo.SECURITY_TYPE_WEP -> "wep"
+        null, android.net.wifi.WifiInfo.SECURITY_TYPE_UNKNOWN -> "unknown"
+        else -> "secure" // WPA2/WPA3/OWE/EAP: link-layer encryption present
+      }
+    }
+    promise.resolve(
+      Arguments.createMap().apply {
+        putString("tunnelIsDefault", if (defaultIsVpn) "yes" else "no")
+        putString("defaultRouteV4", tri(lp != null, defaults.any { it.destination.address is java.net.Inet4Address }))
+        putString("defaultRouteV6", tri(lp != null, defaults.any { it.destination.address is java.net.Inet6Address }))
+        putArray("vpnDns", Arguments.fromList(lp?.dnsServers.orEmpty().mapNotNull { it.hostAddress }))
+        putBoolean("vpnDnsKnown", lp != null)
+        putString("privateDns", privateDns)
+        putString("privateDnsServer", lp?.privateDnsServerName ?: "")
+        putString("batteryUnrestricted", if (power.isIgnoringBatteryOptimizations(ctx.packageName)) "yes" else "no")
+        putString("wifiSecurity", wifi)
+        putString("vendor", android.os.Build.MANUFACTURER ?: "")
+      },
+    )
+  }
+
+  override fun openSystemSettings(page: String) {
+    val pkg = android.net.Uri.parse("package:" + ctx.packageName)
+    val candidates = when (page) {
+      "battery" -> listOf(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+      "privateDns" -> listOf(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+      // Vendor autostart managers have no public API; try the known screen, then app details.
+      "autostart" -> listOf(
+        Intent().setComponent(android.content.ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg),
+      )
+      "notifications" -> listOf(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+      else -> listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg))
+    }
+    for (intent in candidates) {
+      if (runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+    }
+  }
+
   override fun setTransportMode(profileId: String, mode: String, promise: Promise) = guard(promise) {
     if (mode != "auto" && mode != "stealth") throw VpnException(VpnErrors.INVALID_CONFIG)
     store.get(profileId) ?: throw VpnException(VpnErrors.PROFILE_NOT_FOUND)

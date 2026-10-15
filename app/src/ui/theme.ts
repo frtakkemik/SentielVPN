@@ -66,8 +66,11 @@ export function toneSoft(tone: Tone): string {
 export function phaseTone(phase: VpnPhase): Tone {
   switch (phase) {
     case 'verified':
-    case 'connected':
       return 'accent';
+    case 'connected':
+      // Green means "verified protected" only; an up tunnel awaiting (or failing) the
+      // in-tunnel check is information, not reassurance.
+      return 'info';
     case 'connecting':
     case 'disconnecting':
     case 'reconnecting':

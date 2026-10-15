@@ -3,11 +3,13 @@ import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { strings } from './i18n';
 import { DoctorScreen } from './screens/DoctorScreen';
+import { HistoryScreen } from './screens/HistoryScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LicensesScreen } from './screens/LicensesScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { PrivacyPolicyScreen } from './screens/PrivacyPolicyScreen';
 import { ProtectionScreen } from './screens/ProtectionScreen';
+import { SecurityAuditScreen } from './screens/SecurityAuditScreen';
 import { ServerGuideScreen } from './screens/ServerGuideScreen';
 import { ServersScreen } from './screens/ServersScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -18,7 +20,7 @@ import { VpnProviderRoot } from './vpn/VpnContext';
 
 type Tab = 'home' | 'servers' | 'protection' | 'settings';
 /** Full-screen pages shown above the tabs; Back closes them. */
-type Overlay = 'privacy' | 'doctor' | 'licenses' | 'policy' | 'guide';
+type Overlay = 'privacy' | 'doctor' | 'licenses' | 'policy' | 'guide' | 'audit' | 'history';
 const TABS: Tab[] = ['home', 'servers', 'protection', 'settings'];
 const TAB_ICONS: Record<Tab, IconName> = {
   home: 'home',
@@ -122,6 +124,12 @@ function Shell({ provider }: { provider: VpnProvider }) {
   if (overlay === 'guide') {
     return <ServerGuideScreen onClose={close} />;
   }
+  if (overlay === 'audit') {
+    return <SecurityAuditScreen onClose={close} />;
+  }
+  if (overlay === 'history') {
+    return <HistoryScreen onClose={close} />;
+  }
 
   return (
     <View style={styles.fill}>
@@ -131,10 +139,15 @@ function Shell({ provider }: { provider: VpnProvider }) {
             onOpenProtection={() => setTab('protection')}
             onOpenServers={() => setTab('servers')}
             onOpenDoctor={() => setOverlay('doctor')}
+            onOpenAudit={() => setOverlay('audit')}
           />
         ) : null}
         {tab === 'servers' ? <ServersScreen onOpenGuide={() => setOverlay('guide')} /> : null}
-        {tab === 'protection' ? <ProtectionScreen onOpenDoctor={() => setOverlay('doctor')} /> : null}
+        {tab === 'protection' ? <ProtectionScreen
+            onOpenDoctor={() => setOverlay('doctor')}
+            onOpenAudit={() => setOverlay('audit')}
+            onOpenHistory={() => setOverlay('history')}
+          /> : null}
         {tab === 'settings' ? <SettingsScreen onOpen={setOverlay} /> : null}
       </View>
       <TabBar current={tab} onChange={setTab} />

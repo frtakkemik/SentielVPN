@@ -35,7 +35,11 @@ function toggleStatus(v: OsToggle): CheckStatus {
   return v === 'on' ? 'pass' : v === 'off' ? 'fail' : 'unknown';
 }
 
-export function ProtectionScreen({ onOpenDoctor }: { onOpenDoctor: () => void }) {
+export function ProtectionScreen({ onOpenDoctor, onOpenAudit, onOpenHistory }: {
+  onOpenDoctor: () => void;
+  onOpenAudit?: () => void;
+  onOpenHistory?: () => void;
+}) {
   const vpn = useVpn();
   const { diagnostics: d, state, nowMs } = vpn;
   const up = state.status?.tunnel === 'up';
@@ -65,6 +69,8 @@ export function ProtectionScreen({ onOpenDoctor }: { onOpenDoctor: () => void })
       right={<StatusPill label={strings.phase[vpn.phase]} tone={phaseTone(vpn.phase)} />}>
       <Body muted>{t.intro}</Body>
       <Button label={strings.doctor.title} icon="shieldCheck" kind="secondary" onPress={onOpenDoctor} />
+      {onOpenAudit ? <Button label={strings.audit.entry} icon="lock" kind="secondary" onPress={onOpenAudit} /> : null}
+      {onOpenHistory ? <Button label={strings.history.entry} icon="clock" kind="secondary" onPress={onOpenHistory} /> : null}
 
       <Card>
         <SectionTitle icon="shieldCheck">{t.sectionProof}</SectionTitle>

@@ -3,4 +3,13 @@
     <string name="qr_hint">Align the QR code shown by the server inside the frame</string>
     <string name="qr_privacy">Nothing is recorded; only the QR content is read.</string>
     <string name="qr_cancel">Cancel</string>
+    <string name="tile_label">Sentinel VPN</string>
+    <string name="tile_on">Tunnel on</string>
+    <string name="tile_connecting">Connecting…</string>
+    <string name="tile_disconnecting">Disconnecting…</string>
+    <string name="tile_off">Off</string>
+    <string name="wifi_channel">Untrusted Wi-Fi alerts</string>
+    <string name="wifi_alert_title">This Wi-Fi is not encrypted</string>
+    <string name="wifi_alert_body">Anyone on this network can see your traffic. Sentinel is off — turn protection on.</string>
+    <string name="wifi_alert_connect">Connect</string>
 </resources>

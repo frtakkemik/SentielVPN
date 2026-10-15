@@ -5,6 +5,9 @@
     <!-- Only for scanning provisioning QR codes; requested at the moment of scanning. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Untrusted Wi-Fi alert (opt-in): the notification itself, and re-arming after reboot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
       android:name=".MainApplication"
@@ -35,6 +38,27 @@
         android:exported="false"
         android:screenOrientation="portrait"
         android:theme="@style/AppTheme" />
+
+      <receiver android:name=".vpn.WifiGuardReceiver" android:exported="false" />
+      <receiver android:name=".vpn.WifiGuardBootReceiver" android:exported="true">
+        <intent-filter>
+          <action android:name="android.intent.action.BOOT_COMPLETED" />
+          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        </intent-filter>
+      </receiver>
+
+      <!-- Quick Settings tile: connect / disconnect the last used server. -->
+      <service
+        android:name=".vpn.SentinelTileService"
+        android:exported="true"
+        android:icon="@drawable/ic_tile"
+        android:label="@string/tile_label"
+        android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <intent-filter>
+          <action android:name="android.service.quicksettings.action.QS_TILE" />
+        </intent-filter>
+        <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+      </service>
 
       <!-- AmneziaWG (blocking-resistant transport) runs in its own process: its Go runtime
            cannot coexist with the official WireGuard one (docs/adr/0004). -->
