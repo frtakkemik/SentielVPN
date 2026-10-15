@@ -3,6 +3,7 @@
 Re-check official policies right before submission — they change. Nothing here is legal advice.
 
 ## Google Play
+- [ ] **Organization account**: Play requires VPN apps to be published from an Organization developer account (D-U-N-S) — https://support.google.com/googleplay/android-developer/answer/13634885
 - [ ] **VpnService policy**: VPN must be the app's core functionality; apps using `VpnService` must complete the Play Console VPN declaration. Re-read the current "VpnService" section of the Play Developer Policy.
 - [ ] **Data safety form**: declare no data collected/shared (true for this build: no analytics/crash SDKs). Re-verify against the final dependency list.
 - [ ] **Prominent disclosure / consent**: the first-run privacy summary precedes the OS VPN consent dialog.

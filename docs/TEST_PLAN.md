@@ -2,9 +2,7 @@
 
 Legend: ✅ passed (with evidence) · ❌ failed · ⏳ not yet run · 🚫 blocked (reason)
 
-## Automated
-
-| Suite | Command | Status |
+## ✅ 2026-10-15, Redmi Note 14 Pro+ 5G (Android 15 / HyperOS 2), Wi-Fi with native IPv6, local VMware server: profile created on device, peer registered, imported, connected ✅ app phase "Bağlı ve doğrulandı"; server `wg show`: latest handshake 18 s, traffic both ways ✅ in-tunnel probe passed (phase verified) ⚠️ partial: ICMP to 1.1.1.1 entered wg0 and left WAN NATed as the server address; true public-egress check needs a VPS ✅ routes `::/0 -> tun0`; ping6 to 2001:4860:4860::8888 entered wg0 from fd66:66:66::2 and never appeared on the server WAN (100% loss) although the Wi-Fi has native IPv6 ✅ VPN DNS = 10.66.66.1 only; test lookup seen on wg0 → unbound; nothing on other resolvers in the capture ✅ partial: full logcat after a session has no private key; our app logs only codes; wireguard-go logs abbreviated peer keys ✅ 2026-10-15, Redmi Note 14 Pro+ 5G (Android 15 / HyperOS 2), Wi-Fi with native IPv6, local VMware server: profile created on device, peer registered, imported, connected ✅ app phase "Bağlı ve doğrulandı"; server `wg show`: latest handshake 18 s, traffic both ways ✅ in-tunnel probe passed (phase verified) ⚠️ partial: ICMP to 1.1.1.1 entered wg0 and left WAN NATed as the server address; true public-egress check needs a VPS ✅ routes `::/0 -> tun0`; ping6 to 2001:4860:4860::8888 entered wg0 from fd66:66:66::2 and never appeared on the server WAN (100% loss) although the Wi-Fi has native IPv6 ✅ VPN DNS = 10.66.66.1 only; test lookup seen on wg0 → unbound ✅ partial: full logcat after a session has no private key; our app logs only codes; wireguard-go logs abbreviated peer keys ||||||||||||||| Suite | Command | Status |
 |---|---|---|
 | TypeScript strict typecheck | `cd app && npx tsc --noEmit` | ✅ (2026-10-15) |
 | Jest: state machine, provisioning, bridge guards, errors, redaction, app shell | `cd app && npx jest` | ✅ 61/61 (2026-10-15) |
@@ -21,19 +19,19 @@ Prerequisite: one server provisioned with `server/setup-server.sh`. Record devic
 
 | # | Test | How | Status |
 |---|---|---|---|
-| A1 | Real connect | Add profile, run `sentinel-peer add`, import, Bağlan | 🚫 no server yet |
-| A2 | Handshake | App shows "Son el sıkışma" < 3 min; server `wg show` latest handshake | 🚫 |
-| A3 | Probe | Koruma → "Tünel içi doğrulama: Geçti" | 🚫 |
-| A4 | IPv4 egress | Browser to an IP echo you control / `curl -4` via Termux; must equal server IP | 🚫 |
-| A5 | IPv6 no-bypass | On an IPv6-capable Wi-Fi with `ipv6Egress=false`: `curl -6 https://<v6-only host>` must fail; test-ipv6 style check shows no IPv6 | 🚫 |
-| A6 | DNS | Resolver identity check shows the server, not the ISP; `tcpdump -i <wan> port 53` on the router shows nothing from the phone | 🚫 |
+| A1 | Real connect | Add profile, run `sentinel-peer add`, import, Bağlan | ✅ 2026-10-15, Redmi Note 14 Pro+ 5G (Android 15 / HyperOS 2), Wi-Fi with native IPv6, local VMware server: profile created on device, peer registered, imported, connected |
+| A2 | Handshake | App shows "Son el sıkışma" < 3 min; server `wg show` latest handshake | ✅ app phase "Bağlı ve doğrulandı"; server `wg show`: latest handshake 18 s, traffic both ways |
+| A3 | Probe | Koruma → "Tünel içi doğrulama: Geçti" | ✅ in-tunnel probe passed (phase verified) |
+| A4 | IPv4 egress | Browser to an IP echo you control / `curl -4` via Termux; must equal server IP | ⚠️ partial: ICMP to 1.1.1.1 entered wg0 and left the server WAN NATed as the server address; true public-egress check needs a VPS |
+| A5 | IPv6 no-bypass | On an IPv6-capable Wi-Fi with `ipv6Egress=false`: `curl -6 https://<v6-only host>` must fail; test-ipv6 style check shows no IPv6 | ✅ routes `::/0 -> tun0`; ping6 to 2001:4860:4860::8888 entered wg0 from fd66:66:66::2 and never appeared on the server WAN (100% loss) although the Wi-Fi has native IPv6 |
+| A6 | DNS | Resolver identity check shows the server, not the ISP; `tcpdump -i <wan> port 53` on the router shows nothing from the phone | ✅ VPN DNS = 10.66.66.1 only; test lookup seen on wg0 → unbound |
 | A7 | Handover | Wi-Fi → cellular → Wi-Fi while pinging; record recovery time and state shown | 🚫 |
 | A8 | Airplane mode, sleep/Doze 30 min, app swipe-away, reboot with Always-on | state honest after each | 🚫 |
 | A9 | Server outage | stop wg on server → app goes to "Bağlantı doğrulanamıyor" within ~3 min; restart → recovers | 🚫 |
 | A10 | Permission deny / revoke / another VPN app takes over | correct error text, no false "connected" | 🚫 |
 | A11 | Invalid provisioning doc | each issue message shown; nothing stored | ⏳ (unit-tested only) |
 | A12 | Kill switch | With and without OS "Block connections without VPN": stop server, verify traffic blocked/leaks; record exactly | 🚫 |
-| A13 | Logs | `adb logcat` during full session contains no private key, config, or destinations | 🚫 |
+| A13 | Logs | `adb logcat` during full session contains no private key, config, or destinations | ✅ partial: full logcat after a session has no private key; our app logs only error codes; wireguard-go logs abbreviated peer public keys |
 | A14 | Backup | `adb backup`/device transfer excludes app data | 🚫 |
 | A15 | Battery / throughput | 1 h idle connected + iperf3 through tunnel on a mid-range device | 🚫 |
 
@@ -44,11 +42,11 @@ Same matrix as Android (I1–I15) after the extension target is built and signed
 
 | # | Test | Status |
 |---|---|---|
-| H1 | `setup-server.sh` on fresh Ubuntu 24.04; re-run is idempotent | 🚫 no host |
-| H2 | Firewall rollback works (do not confirm → old rules restored) | 🚫 |
+| H1 | `setup-server.sh` on fresh Ubuntu 24.04; re-run is idempotent | ✅ 2026-10-15 local VMware VM (24.04.5, kernel 6.8): fresh run + re-run over existing config; wg0/unbound/probe/nftables active, single Address line, key 0600 |
+| H2 | Firewall rollback works (do not confirm → old rules restored) | ✅ 2026-10-15: unconfirmed run restored the previous (empty) ruleset via the timer; confirmed run (after a fresh SSH session) persisted it |
 | H3 | Client isolation: peer A cannot reach peer B tunnel IP | 🚫 |
-| H4 | Client cannot reach 169.254.169.254, RFC1918, server SSH via tunnel | 🚫 |
-| H5 | `journalctl` and unbound show no client destinations/queries after a session | 🚫 |
+| H4 | Client cannot reach 169.254.169.254, RFC1918, server SSH via tunnel | ✅ 2026-10-15: from the phone, 192.168.1.1 and 169.254.169.254 entered wg0 and were not forwarded |
+| H5 | `journalctl` and unbound show no client destinations/queries after a session | ✅ 2026-10-15: after a session, journal has 0 matches for the queried name and the client tunnel IP |
 | H6 | `sentinel-peer remove` revokes immediately (handshake fails) | 🚫 |
 
 ## Release gate

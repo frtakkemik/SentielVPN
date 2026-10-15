@@ -23,7 +23,7 @@
 | Şirket sermayesi | 50.000 TL | Gider değil, şirketin kendi parası. Ödeme koşulları için mali müşavire danış. |
 | Mali müşavir | ~3.000–6.000 TL / ay | ([Faturaport](https://www.faturaport.com/blog/crm/2026-sirket-kurma-maliyetleri-nelerdir-sahis-limited-anonim-karsilastirmasi)) |
 | Apple Developer Program (kurumsal hesap) | $99 / yıl | Apple VPN uygulamalarını yalnızca kurumsal hesaptan kabul ediyor. D-U-N-S numarası ücretsiz ama 30 güne kadar sürebiliyor ([Adalo](https://studio.adalo.com/blog/apple-developer-program-guide)). |
-| Google Play geliştirici hesabı | $25 (tek seferlik) | ([kaynak](https://afkarsoftware.com/en/blog-detail/google-play-console-account-2026-one-time-25-fee/)) |
+| Google Play geliştirici hesabı (kurumsal) | $25 (tek seferlik) | Google da VPN uygulamalarını yalnızca **kurumsal** hesaptan kabul ediyor; D-U-N-S gerekli ([Google](https://support.google.com/googleplay/android-developer/answer/13634885)) |
 | Marka tescili (TÜRKPATENT, 1–2 sınıf) | ~10.000–20.000 TL | Başvuru ücreti, tescil harcı ve isteğe bağlı vekil ücreti. Kaynaklar arasında rakamlar tutarsız ([Kobitime](https://kobitime.com/marka-tescili-nasil-yapilir-2026/), [eleman.net](https://www.eleman.net/is-rehberi/maaslar-ve-ucretler/patent-ucretleri-2026-ne-kadar-h18087)). Resmi tarife: BİK/TÜRKPATENT 2026/1. |
 | Hukuki görüş (BTK, 5651, KVKK) | **Teklif alınmalı** | `docs/LEGAL_NOTES.md`'deki soru listesiyle birkaç büroya danış. VPN işi için en kritik kalem budur. |
 | 3–5 ülkede sunucu | ~€25–75 / ay | Avrupa'da genellikle 20 TB trafik paket fiyatına dahil. |
