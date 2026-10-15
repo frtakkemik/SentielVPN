@@ -25,7 +25,14 @@ import type { Diagnostics, Profile, VpnErrorCode, VpnPhase } from './types';
 import type { VpnProvider } from './VpnProvider';
 
 const DIAGNOSTICS_POLL_MS = 2_000;
+/** Background re-verification interval. */
 const PROBE_INTERVAL_MS = 5 * 60_000;
+/**
+ * While the user is looking at the app, probe often enough to notice a dead
+ * server in ~1 minute instead of waiting for the 180 s handshake expiry.
+ * Foreground-only to keep battery and traffic cost negligible.
+ */
+const LIVENESS_PROBE_MS = 30_000;
 
 export interface VpnContextValue {
   available: boolean;
@@ -62,6 +69,7 @@ export function VpnProviderRoot({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
 
   const mounted = useRef(true);
   const commandInFlight = useRef(false);
@@ -105,6 +113,7 @@ export function VpnProviderRoot({
     });
     resync();
     const appStateSub = AppState.addEventListener('change', next => {
+      setAppActive(next === 'active');
       // The tunnel lives in native code and may have changed while we were backgrounded.
       if (next === 'active') {
         resync();
@@ -204,10 +213,11 @@ export function VpnProviderRoot({
     if (!tunnelUp || !handshakeFresh || !probeSupported) {
       return;
     }
-    if (!probeIsCurrent || nowMs - lastProbeAt.current > PROBE_INTERVAL_MS) {
+    const interval = appActive ? LIVENESS_PROBE_MS : PROBE_INTERVAL_MS;
+    if (!probeIsCurrent || nowMs - lastProbeAt.current > interval) {
       runProbe();
     }
-  }, [tunnelUp, handshakeFresh, probeSupported, probeIsCurrent, nowMs, runProbe]);
+  }, [tunnelUp, handshakeFresh, probeSupported, probeIsCurrent, nowMs, runProbe, appActive]);
 
   const phase = derivePhase(state, nowMs);
 

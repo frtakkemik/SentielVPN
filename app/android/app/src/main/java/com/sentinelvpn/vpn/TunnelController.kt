@@ -72,6 +72,9 @@ object TunnelController {
       // Called by GoBackend, including from VpnService.onDestroy when the OS revokes
       // the VPN (another VPN app, user revoked permission in settings).
       if (newState == Tunnel.State.DOWN && !expectingDown) {
+        // Revoked by the user in system settings or taken over by another VPN app:
+        // respect that decision and do not auto-resume on the next start.
+        store.setWantConnected(false)
         activeProfileId = null
         activeServerKey = null
         publish("down", "", VpnErrors.TUNNEL_STOPPED_EXTERNALLY)
@@ -89,6 +92,22 @@ object TunnelController {
       val id = store.lastProfileId() ?: store.list().firstOrNull { it.complete }?.id
       if (id != null) connect(id) { err -> if (err != null) Log.w(TAG, "always-on start failed: ${err.code}") }
     }
+    resumeIfWanted()
+  }
+
+  /**
+   * The VPN dies with our process (crash, low-memory kill, force-stop). If the user
+   * had not chosen to disconnect, bring protection back as soon as the process runs
+   * again. Only when the OS VPN permission is still ours; never prompts.
+   */
+  private fun resumeIfWanted() {
+    val id = store.lastProfileId() ?: return
+    if (!store.wantConnected()) return
+    if (VpnService.prepare(appContext) != null) {
+      store.setWantConnected(false)
+      return
+    }
+    connect(id) { err -> if (err != null) Log.w(TAG, "auto-resume failed: ${err.code}") }
   }
 
   fun addListener(listener: (Status) -> Unit) = listeners.add(listener)
@@ -104,6 +123,11 @@ object TunnelController {
 
   fun connect(profileId: String, done: (VpnException?) -> Unit) {
     ops.execute {
+      // Always-on and auto-resume can both fire on process start; the second is a no-op.
+      if (status.tunnel == "up" && activeProfileId == profileId) {
+        done(null)
+        return@execute
+      }
       try {
         val profile = store.get(profileId) ?: throw VpnException(VpnErrors.PROFILE_NOT_FOUND)
         val doc = profile.doc ?: throw VpnException(VpnErrors.PROFILE_INCOMPLETE)
@@ -121,6 +145,7 @@ object TunnelController {
         activeProfileId = profileId
         activeServerKey = config.peers.first().publicKey
         store.setLastProfileId(profileId)
+        store.setWantConnected(true)
         publish("up", profileId, "")
         done(null)
       } catch (e: Exception) {
@@ -142,6 +167,8 @@ object TunnelController {
 
   fun disconnect(done: (VpnException?) -> Unit) {
     ops.execute {
+      // An explicit disconnect is the user's choice: do not auto-resume later.
+      store.setWantConnected(false)
       try {
         publish("disconnecting", activeProfileId ?: "", "")
         expectingDown = true

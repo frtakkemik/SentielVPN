@@ -27,7 +27,8 @@ export const tr = {
   phaseDetail: {
     notConfigured:
       'Henüz bir sunucu profili yok. Sunucular sekmesinden kendi WireGuard sunucunu ekle.',
-    disconnected: 'Trafiğin şu an VPN üzerinden geçmiyor.',
+    disconnected:
+      'Trafiğin şu an VPN üzerinden geçmiyor. Sistemde "VPN olmadan bağlantıları engelle" açıksa, bağlanana kadar internetin kapalı kalır.',
     permissionRequired:
       'Sistem VPN iznini vermeden tünel kurulamaz. Bağlan’a dokunup izni onayla.',
     connecting: 'Sunucuyla el sıkışma bekleniyor. Bu aşamada trafik henüz korunmuyor olabilir.',

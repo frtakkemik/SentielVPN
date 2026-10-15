@@ -95,6 +95,17 @@ class ProfileStore(context: Context) {
     prefs.edit().apply { if (id == null) remove(KEY_LAST) else putString(KEY_LAST, id) }.apply()
   }
 
+  /**
+   * True after the user (or Always-on) connected and until the user explicitly
+   * disconnects or the OS hands the VPN to someone else. Survives process death so a
+   * crashed or force-stopped app resumes protection when it starts again.
+   */
+  fun wantConnected(): Boolean = prefs.getBoolean(KEY_WANT_CONNECTED, false)
+
+  fun setWantConnected(want: Boolean) {
+    prefs.edit().putBoolean(KEY_WANT_CONNECTED, want).apply()
+  }
+
   fun privacyAccepted(): Boolean = prefs.getBoolean(KEY_PRIVACY, false)
 
   fun setPrivacyAccepted(accepted: Boolean) {
@@ -142,5 +153,6 @@ class ProfileStore(context: Context) {
     const val KEY_PROFILES = "profiles_v1"
     const val KEY_LAST = "last_profile_id"
     const val KEY_PRIVACY = "privacy_accepted_v1"
+    const val KEY_WANT_CONNECTED = "want_connected_v1"
   }
 }

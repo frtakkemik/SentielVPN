@@ -146,6 +146,57 @@ describe('derivePhase', () => {
   });
 });
 
+describe('liveness probe', () => {
+  const unreachable = (at: number): ProbeResult => ({
+    ...okProbe(at),
+    ok: false,
+    errorCode: 'PROBE_UNREACHABLE',
+    rttMs: null,
+  });
+  const up = (): VpnState =>
+    run([
+      { type: 'profilesLoaded', hasCompleteProfile: true },
+      { type: 'nativeStatus', status: status(1, 'up'), nowMs: T0 },
+      { type: 'handshakeObserved', lastHandshakeMs: T0 + 1_000 },
+      { type: 'probeCompleted', result: okProbe(T0 + 2_000) },
+    ]);
+
+  it('drops to reconnecting after two consecutive unreachable probes, before the handshake expires', () => {
+    let s = vpnReducer(up(), { type: 'probeCompleted', result: unreachable(T0 + 30_000) });
+    expect(derivePhase(s, T0 + 31_000)).toBe('connected');
+    s = vpnReducer(s, { type: 'probeCompleted', result: unreachable(T0 + 60_000) });
+    expect(derivePhase(s, T0 + 61_000)).toBe('reconnecting');
+  });
+
+  it('recovers after one successful probe', () => {
+    let s = vpnReducer(up(), { type: 'probeCompleted', result: unreachable(T0 + 30_000) });
+    s = vpnReducer(s, { type: 'probeCompleted', result: unreachable(T0 + 60_000) });
+    s = vpnReducer(s, { type: 'handshakeObserved', lastHandshakeMs: T0 + 80_000 });
+    s = vpnReducer(s, { type: 'probeCompleted', result: okProbe(T0 + 90_000) });
+    expect(s.probeFailures).toBe(0);
+    expect(derivePhase(s, T0 + 91_000)).toBe('verified');
+  });
+
+  it('does not count a mismatch as unreachable', () => {
+    let s = up();
+    for (const at of [30_000, 60_000]) {
+      s = vpnReducer(s, {
+        type: 'probeCompleted',
+        result: { ...unreachable(T0 + at), errorCode: 'PROBE_MISMATCH' },
+      });
+    }
+    expect(derivePhase(s, T0 + 61_000)).toBe('connected');
+  });
+
+  it('resets the streak for a new session', () => {
+    let s = vpnReducer(up(), { type: 'probeCompleted', result: unreachable(T0 + 30_000) });
+    s = vpnReducer(s, { type: 'probeCompleted', result: unreachable(T0 + 60_000) });
+    s = vpnReducer(s, { type: 'nativeStatus', status: status(2, 'down'), nowMs: T0 + 70_000 });
+    s = vpnReducer(s, { type: 'nativeStatus', status: status(3, 'up'), nowMs: T0 + 80_000 });
+    expect(s.probeFailures).toBe(0);
+  });
+});
+
 describe('vpnReducer event ordering', () => {
   it('drops stale and duplicate native events', () => {
     const s = run([

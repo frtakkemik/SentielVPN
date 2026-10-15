@@ -13,6 +13,12 @@ import type {
 export const HANDSHAKE_FRESH_MS = 180_000;
 /** A successful probe stops counting as evidence after this long. */
 export const PROBE_FRESH_MS = 10 * 60_000;
+/**
+ * Consecutive unreachable probes after which we stop claiming a working tunnel,
+ * without waiting for the 180 s handshake expiry. Two failures (~30 s apart)
+ * avoid flapping on a single lost packet.
+ */
+export const PROBE_FAILS_FOR_RECONNECTING = 2;
 
 export type PendingCommand = 'connect' | 'disconnect' | null;
 
@@ -27,6 +33,8 @@ export interface VpnState {
   upSinceMs: number | null;
   lastHandshakeMs: number | null;
   probe: ProbeResult | null;
+  /** Consecutive PROBE_UNREACHABLE results in this session. */
+  probeFailures: number;
 }
 
 export type VpnEvent =
@@ -47,6 +55,7 @@ export const initialVpnState: VpnState = {
   upSinceMs: null,
   lastHandshakeMs: null,
   probe: null,
+  probeFailures: 0,
 };
 
 export function vpnReducer(state: VpnState, event: VpnEvent): VpnState {
@@ -72,6 +81,7 @@ export function vpnReducer(state: VpnState, event: VpnEvent): VpnState {
         // Evidence from a previous session must not leak into a new one.
         lastHandshakeMs: isUp && !freshSession ? state.lastHandshakeMs : null,
         probe: isUp && !freshSession ? state.probe : null,
+        probeFailures: isUp && !freshSession ? state.probeFailures : 0,
       };
     }
 
@@ -94,7 +104,14 @@ export function vpnReducer(state: VpnState, event: VpnEvent): VpnState {
       if (state.status?.tunnel !== 'up') {
         return state;
       }
-      return { ...state, probe: event.result };
+      return {
+        ...state,
+        probe: event.result,
+        probeFailures:
+          !event.result.ok && event.result.errorCode === 'PROBE_UNREACHABLE'
+            ? state.probeFailures + 1
+            : 0,
+      };
   }
 }
 
@@ -135,7 +152,10 @@ export function derivePhase(state: VpnState, nowMs: number): VpnPhase {
       // The OS tunnel exists but the server has not answered yet: not connected.
       return 'connecting';
     }
-    if (!isHandshakeFresh(state, nowMs)) {
+    if (
+      !isHandshakeFresh(state, nowMs) ||
+      state.probeFailures >= PROBE_FAILS_FOR_RECONNECTING
+    ) {
       return 'reconnecting';
     }
     return isProbeValid(state, nowMs) ? 'verified' : 'connected';
