@@ -29,6 +29,22 @@ struct TunnelDoc: Equatable {
   let probe: HostPort?
   /// Extra UDP ports on the same host that the server redirects to WireGuard.
   var altPorts: [Int] = []
+  /// AmneziaWG transport (ADR 0004); nil when the server offers none.
+  var awg: Awg? = nil
+
+  /// Obfuscation parameters (packet shaping, not keys). Mirrors AwgParams in provisioning.ts.
+  struct Awg: Equatable {
+    let port: Int
+    let addresses: [String]
+    let dns: [String]
+    let probe: HostPort?
+    let jc: Int, jmin: Int, jmax: Int
+    let s1: Int, s2: Int, s3: Int, s4: Int
+    let h1: String, h2: String, h3: String, h4: String
+    var ipv4Address: String {
+      addresses.map { String($0.split(separator: "/")[0]) }.first(where: TunnelDoc.isIPv4) ?? ""
+    }
+  }
 
   var ipv4Address: String {
     addresses.map { String($0.split(separator: "/")[0]) }.first(where: TunnelDoc.isIPv4) ?? ""
@@ -88,9 +104,11 @@ struct TunnelDoc: Equatable {
       alt = arr.map(.intValue)
     }
 
+    let awg = try parseAwg(o["awg"], usedPorts: [ep.port] + alt)
+
     return TunnelDoc(endpoint: ep, serverPublicKey: sk, clientPublicKey: ck, addresses: addrs,
                      ipv6Egress: egress, dns: dns, mtu: mtu, persistentKeepalive: keepalive, probe: probe,
-                     altPorts: alt)
+                     altPorts: alt, awg: awg)
   }
 
   /// Canonical JSON for storage / providerConfiguration (re-validated on every load).
@@ -102,8 +120,61 @@ struct TunnelDoc: Equatable {
     ]
     if let probe { o["probe"] = probe.endpointString }
     if !altPorts.isEmpty { o["altPorts"] = altPorts }
+    if let a = awg {
+      var j: [String: Any] = [
+        "port": a.port, "addresses": a.addresses, "dns": a.dns, "jc": a.jc, "jmin": a.jmin, "jmax": a.jmax,
+        "s1": a.s1, "s2": a.s2, "s3": a.s3, "s4": a.s4, "h1": a.h1, "h2": a.h2, "h3": a.h3, "h4": a.h4,
+      ]
+      if let p = a.probe { j["probe"] = p.endpointString }
+      o["awg"] = j
+    }
     let data = (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])) ?? Data()
     return String(data: data, encoding: .utf8) ?? "{}"
+  }
+
+  static func parseHeaderRange(_ raw: Any?) -> ClosedRange<UInt64>? {
+    guard let s = raw as? String,
+          s.range(of: "^[0-9]{1,10}(-[0-9]{1,10})?$", options: .regularExpression) != nil
+    else { return nil }
+    let parts = s.split(separator: "-").compactMap { UInt64($0) }
+    guard let lo = parts.first else { return nil }
+    let hi = parts.count == 2 ? parts[1] : lo
+    return lo >= 5 && hi <= 4_294_967_295 && lo <= hi ? lo...hi : nil
+  }
+
+  private static func parseAwg(_ raw: Any?, usedPorts: [Int]) throws -> Awg? {
+    guard let raw, !(raw is NSNull) else { return nil }
+    let bad = Invalid(issue: "BAD_AWG")
+    guard let o = raw as? [String: Any] else { throw bad }
+    func int(_ k: String, _ range: ClosedRange<Int>) throws -> Int {
+      guard let n = o[k] as? NSNumber, !isBool(n), n.doubleValue == Double(n.intValue), range.contains(n.intValue)
+      else { throw bad }
+      return n.intValue
+    }
+    let port = try int("port", 1...65535)
+    guard !usedPorts.contains(port) else { throw bad }
+    guard let addrs = o["addresses"] as? [String], addrs.count == 2, addrs.allSatisfy(isHostCidr),
+          addrs.filter({ isIPv4(String($0.split(separator: "/")[0])) }).count == 1,
+          let dns = o["dns"] as? [String], (1...4).contains(dns.count), dns.allSatisfy({ isIPv4($0) || isIPv6($0) })
+    else { throw bad }
+    var probe: HostPort?
+    if let p = o["probe"], !(p is NSNull) {
+      guard let s = p as? String, let hp = parseHostPort(s), hp.kind == .ipv4, isPrivateIPv4(hp.host) else { throw bad }
+      probe = hp
+    }
+    let jc = try int("jc", 0...16), jmin = try int("jmin", 0...1280)
+    let jmax = try int("jmax", jmin...1280)
+    let s1 = try int("s1", 0...512), s2 = try int("s2", 0...512), s3 = try int("s3", 0...512), s4 = try int("s4", 0...64)
+    guard s1 + 56 != s2 else { throw bad }
+    let hs = ["h1", "h2", "h3", "h4"].map { o[$0] }
+    let ranges = try hs.map { r -> ClosedRange<UInt64> in
+      guard let range = parseHeaderRange(r) else { throw bad }
+      return range
+    }.sorted { $0.lowerBound < $1.lowerBound }
+    for i in 1..<ranges.count where ranges[i].lowerBound <= ranges[i - 1].upperBound { throw bad }
+    return Awg(port: port, addresses: addrs, dns: dns, probe: probe, jc: jc, jmin: jmin, jmax: jmax,
+               s1: s1, s2: s2, s3: s3, s4: s4,
+               h1: hs[0] as! String, h2: hs[1] as! String, h3: hs[2] as! String, h4: hs[3] as! String)
   }
 
   // MARK: - primitives

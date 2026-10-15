@@ -71,6 +71,9 @@ public final class SentinelVpnManager: NSObject {
       "id": p.id, "name": p.name, "publicKey": p.publicKey, "complete": p.doc != nil,
       "endpoint": p.doc?.endpoint.endpointString ?? "", "addresses": p.doc?.addresses ?? [],
       "dns": p.doc?.dns ?? [], "ipv6Egress": p.doc?.ipv6Egress ?? false, "hasProbe": p.doc?.probe != nil,
+      // The obfuscated transport is Android-only so far (docs/ADR/0004); never claim it on iOS.
+      "hasStealth": false, "transportMode": "auto",
+      "selected": defaults.string(forKey: Self.selectedKey) == p.id,
     ]
   }
 
@@ -104,6 +107,17 @@ public final class SentinelVpnManager: NSObject {
       list[i] = StoredProfile(id: id, name: list[i].name, publicKey: list[i].publicKey, doc: doc)
       self.saveProfiles(list)
       done(self.profileDict(list[i]), nil)
+    }
+  }
+
+  private static let selectedKey = "sentinel.selectedProfile.v1"
+
+  @objc public func selectProfile(_ id: String, done: @escaping Done) {
+    queue.async {
+      guard let p = self.loadProfiles().first(where: { $0.id == id }) else { return done(nil, "PROFILE_NOT_FOUND") }
+      guard p.doc != nil else { return done(nil, "PROFILE_INCOMPLETE") }
+      self.defaults.set(id, forKey: Self.selectedKey)
+      done(nil, nil)
     }
   }
 
@@ -166,6 +180,11 @@ public final class SentinelVpnManager: NSObject {
       }
       top.present(scanner, animated: true)
     }
+  }
+
+  @objc public func setTransportMode(_ id: String, mode: String, done: @escaping Done) {
+    // Accepted for API parity; iOS has only the WireGuard transport today.
+    done(nil, mode == "auto" || mode == "stealth" ? nil : "INVALID_CONFIG")
   }
 
   @objc public func privacyAccepted() -> Bool { defaults.bool(forKey: Self.privacyKey) }

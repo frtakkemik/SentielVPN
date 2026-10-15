@@ -26,12 +26,13 @@ export function serverCommand(profile: Profile): string {
   return `sudo sentinel-peer add ${profile.publicKey} ${peerLabel(profile.name)}`;
 }
 
-function ProfileCard({ profile, active, selected, onPress, onDelete }: {
+function ProfileCard({ profile, active, selected, onPress, onDelete, onUpdate }: {
   profile: Profile;
   active: boolean;
   selected: boolean;
   onPress: () => void;
   onDelete: () => void;
+  onUpdate: () => void;
 }) {
   return (
     <Pressable
@@ -59,7 +60,21 @@ function ProfileCard({ profile, active, selected, onPress, onDelete }: {
           <Text style={styles.meta}>{profile.ipv6Egress ? t.ipv6Yes : t.ipv6No}</Text>
         </View>
       ) : null}
+      {profile.complete && profile.hasStealth ? (
+        <StealthToggle profile={profile} />
+      ) : null}
       <View style={styles.profileActions}>
+        {profile.complete ? (
+          <Pressable
+            onPress={onUpdate}
+            accessibilityRole="button"
+            accessibilityLabel={`${t.update}: ${profile.name}`}
+            hitSlop={8}
+            style={styles.deleteBtn}>
+            <Icon name="qr" size={16} color={colors.textMuted} />
+            <Text style={styles.updateText}>{t.update}</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           onPress={onDelete}
           accessibilityRole="button"
@@ -71,6 +86,39 @@ function ProfileCard({ profile, active, selected, onPress, onDelete }: {
         </Pressable>
       </View>
     </Pressable>
+  );
+}
+
+function StealthToggle({ profile }: { profile: Profile }) {
+  const vpn = useVpn();
+  const options: { mode: Profile['transportMode']; label: string }[] = [
+    { mode: 'auto', label: t.stealthAuto },
+    { mode: 'stealth', label: t.stealthAlways },
+  ];
+  return (
+    <View style={styles.stealth}>
+      <View style={styles.metaRow}>
+        <Icon name="eyeOff" size={16} color={colors.textMuted} />
+        <Text style={styles.stealthTitle}>{t.stealthTitle}</Text>
+      </View>
+      <Text style={styles.meta}>{t.stealthBody}</Text>
+      <View style={styles.segment} accessibilityRole="radiogroup">
+        {options.map(o => {
+          const selected = profile.transportMode === o.mode;
+          return (
+            <Pressable
+              key={o.mode}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              onPress={() => vpn.setTransportMode(profile.id, o.mode).catch(() => {})}
+              style={[styles.segmentItem, selected && styles.segmentItemOn]}>
+              <Text style={[styles.segmentText, selected && styles.segmentTextOn]}>{o.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.caption}>{profile.transportMode === 'stealth' ? t.stealthAlwaysHint : t.stealthAutoHint}</Text>
+    </View>
   );
 }
 
@@ -142,6 +190,7 @@ function SetupFlow({ draft, onDone }: { draft: Profile; onDone: () => void }) {
   return (
     <Card>
       <SectionTitle icon="key">{draft.name}</SectionTitle>
+      {draft.complete ? <Notice tone="info" text={t.updateHint} /> : null}
       <Step n={1} title={t.step1Title} done>
         <Text style={styles.stepText}>{t.step1Body}</Text>
         <Text style={styles.mono} selectable>
@@ -201,7 +250,8 @@ export function ServersScreen() {
 
   const activeId = vpn.state.status?.activeProfileId ?? null;
   const tunnelBusy = vpn.state.status?.tunnel !== 'down' && vpn.state.status !== null;
-  const draft = vpn.profiles.find(p => p.id === editing && !p.complete) ?? null;
+  // A complete profile can be re-provisioned (same key) when the server changes or adds a transport.
+  const draft = vpn.profiles.find(p => p.id === editing) ?? null;
 
   const create = async () => {
     setCreating(true);
@@ -232,6 +282,15 @@ export function ServersScreen() {
         },
       },
     ]);
+  };
+
+  const startUpdate = (profile: Profile) => {
+    if (profile.id === activeId && tunnelBusy) {
+      setError(t.cannotUpdateActive);
+      return;
+    }
+    setError(null);
+    setEditing(profile.id);
   };
 
   const onCardPress = (profile: Profile) => {
@@ -265,6 +324,7 @@ export function ServersScreen() {
           selected={p.id === vpn.selectedProfile?.id}
           onPress={() => onCardPress(p)}
           onDelete={() => confirmDelete(p)}
+          onUpdate={() => startUpdate(p)}
         />
       ))}
 
@@ -314,7 +374,8 @@ const styles = StyleSheet.create({
   profileSub: { color: colors.textMuted, fontSize: font.small, marginTop: 2 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   meta: { color: colors.textMuted, fontSize: font.small, flex: 1 },
-  profileActions: { flexDirection: 'row', justifyContent: 'flex-end' },
+  profileActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm },
+  updateText: { color: colors.textMuted, fontSize: font.small, fontWeight: '600' },
   deleteBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: minTouch - 8, paddingHorizontal: spacing.sm },
   deleteText: { color: colors.danger, fontSize: font.small, fontWeight: '600' },
   step: { flexDirection: 'row', gap: spacing.md },
@@ -367,6 +428,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     fontSize: font.body,
   },
+  stealth: { gap: spacing.sm, backgroundColor: colors.bgElevated, borderRadius: radius.md, padding: spacing.md },
+  stealthTitle: { color: colors.text, fontSize: font.body, fontWeight: '700' },
+  segment: { flexDirection: 'row', backgroundColor: colors.bg, borderRadius: radius.pill, padding: 3 },
+  segmentItem: { flex: 1, minHeight: minTouch - 8, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  segmentItemOn: { backgroundColor: colors.accentSoft },
+  segmentText: { color: colors.textMuted, fontSize: font.small, fontWeight: '600' },
+  segmentTextOn: { color: colors.accent },
+  caption: { color: colors.textSubtle, fontSize: font.caption },
   empty: { alignItems: 'center', paddingVertical: spacing.xl },
   emptyIcon: {
     width: 56,

@@ -66,6 +66,11 @@ static void (^Settle(RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock rejec
   [SentinelVpnManager.shared completeProfile:id json:provisioningJson done:Settle(resolve, reject)];
 }
 
+- (void)selectProfile:(NSString *)id resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [SentinelVpnManager.shared selectProfile:id done:Settle(resolve, reject)];
+}
+
 - (void)deleteProfile:(NSString *)id resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   [SentinelVpnManager.shared deleteProfile:id done:Settle(resolve, reject)];
@@ -114,6 +119,11 @@ static void (^Settle(RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock rejec
 - (void)getNetworkReport:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   [SentinelVpnManager.shared networkReport:Settle(resolve, reject)];
+}
+
+- (void)setTransportMode:(NSString *)profileId mode:(NSString *)mode resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [SentinelVpnManager.shared setTransportMode:profileId mode:mode done:Settle(resolve, reject)];
 }
 
 - (void)scanQrCode:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject

@@ -124,6 +124,10 @@ dependencies {
     // Official WireGuard userspace tunnel (Apache-2.0). Pinned; see THIRD_PARTY_NOTICES.md.
     implementation("com.wireguard.android:tunnel:1.0.20260102")
 
+    // AmneziaWG tunnel (blocking-resistant transport, ADR 0004), built from a pinned upstream
+    // commit by scripts/build-amneziawg-android.sh; SHA-256 recorded next to the file.
+    implementation(files("libs/amneziawg-tunnel-v3.1.20260814-sentinel.aar"))
+
     // QR scanning without Google Play services (Apache-2.0). Pinned; see THIRD_PARTY_NOTICES.md.
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-lifecycle:1.6.2")

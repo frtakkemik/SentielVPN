@@ -43,8 +43,80 @@ object Provisioning {
     val probe: HostPort?,
     /** Extra UDP ports on the same host that the server redirects to WireGuard. */
     val altPorts: List<Int> = emptyList(),
+    /** AmneziaWG transport (ADR 0004); null when the server offers none. */
+    val awg: Awg? = null,
   ) {
     val ipv4Address: String get() = addresses.first { isIpv4(it.substringBefore('/')) }.substringBefore('/')
+  }
+
+  /**
+   * AmneziaWG obfuscation parameters: packet-shaping values, not keys. Mirrors AwgParams
+   * in provisioning.ts; bounds keep hostile documents from producing fragmented packets.
+   */
+  data class Awg(
+    val port: Int,
+    val addresses: List<String>,
+    val dns: List<String>,
+    val probe: HostPort?,
+    val jc: Int,
+    val jmin: Int,
+    val jmax: Int,
+    val s1: Int,
+    val s2: Int,
+    val s3: Int,
+    val s4: Int,
+    val h1: String,
+    val h2: String,
+    val h3: String,
+    val h4: String,
+  ) {
+    val ipv4Address: String get() = addresses.first { isIpv4(it.substringBefore('/')) }.substringBefore('/')
+  }
+
+  private const val HEADER_MIN = 5L
+  private const val HEADER_MAX = 4_294_967_295L
+  private val HEADER_RANGE = Regex("^(\\d{1,10})(?:-(\\d{1,10}))?$")
+
+  fun parseHeaderRange(raw: Any?): LongRange? {
+    val m = (raw as? String)?.let { HEADER_RANGE.matchEntire(it) } ?: return null
+    val lo = m.groupValues[1].toLong()
+    val hi = m.groupValues[2].ifEmpty { m.groupValues[1] }.toLong()
+    return if (lo >= HEADER_MIN && hi <= HEADER_MAX && lo <= hi) lo..hi else null
+  }
+
+  private fun validAddressPair(a: List<String>?): Boolean =
+    a != null && a.size == 2 && a.all(::isHostCidr) && a.count { isIpv4(it.substringBefore('/')) } == 1
+
+  private fun validDns(d: List<String>?): Boolean =
+    d != null && d.size in 1..4 && d.all { isIpv4(it) || isIpv6(it) }
+
+  private fun parseAwg(raw: Any?, usedPorts: List<Int>): Awg? {
+    if (raw == null || raw == JSONObject.NULL) return null
+    val o = raw as? JSONObject ?: throw InvalidProvisioning("BAD_AWG")
+    fun bad(): Nothing = throw InvalidProvisioning("BAD_AWG")
+    fun int(key: String, min: Int, max: Int): Int =
+      integral(o.opt(key))?.takeIf { it in min..max } ?: bad()
+    val port = int("port", 1, 65535).also { if (it in usedPorts) bad() }
+    val addresses = stringList(o.opt("addresses")).takeIf(::validAddressPair) ?: bad()
+    val dns = stringList(o.opt("dns")).takeIf(::validDns) ?: bad()
+    val probe = when (val p = o.opt("probe")) {
+      null, JSONObject.NULL -> null
+      is String -> parseHostPort(p)?.takeIf { it.kind == HostPort.Kind.IPV4 && isPrivateIpv4(it.host) } ?: bad()
+      else -> bad()
+    }
+    val jc = int("jc", 0, 16)
+    val jmin = int("jmin", 0, 1280)
+    val jmax = int("jmax", jmin, 1280)
+    val s1 = int("s1", 0, 512)
+    val s2 = int("s2", 0, 512)
+    val s3 = int("s3", 0, 512)
+    val s4 = int("s4", 0, 64)
+    if (s1 + 56 == s2) bad() // init and response packets would have the same size
+    val hs = listOf("h1", "h2", "h3", "h4").map { o.opt(it) }
+    val ranges = hs.map { parseHeaderRange(it) ?: bad() }.sortedBy { it.first }
+    for (i in 1 until ranges.size) if (ranges[i].first <= ranges[i - 1].last) bad()
+    return Awg(port, addresses, dns, probe, jc, jmin, jmax, s1, s2, s3, s4,
+      hs[0] as String, hs[1] as String, hs[2] as String, hs[3] as String)
   }
 
   /** Thrown with a ProvisioningIssue-style reason; mapped to INVALID_CONFIG for JS. */
@@ -115,7 +187,9 @@ object Provisioning {
       else -> throw InvalidProvisioning("BAD_ALT_PORTS")
     }
 
-    return Doc(endpoint, serverKey, clientKey, addresses, ipv6Egress, dns, mtu, keepalive, probe, altPorts)
+    val awg = parseAwg(o.opt("awg"), listOf(endpoint.port) + altPorts)
+
+    return Doc(endpoint, serverKey, clientKey, addresses, ipv6Egress, dns, mtu, keepalive, probe, altPorts, awg)
   }
 
   private fun stringList(raw: Any?): List<String>? {

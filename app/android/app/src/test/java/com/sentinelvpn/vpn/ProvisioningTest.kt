@@ -91,6 +91,40 @@ class ProvisioningTest {
     assertEquals(1280, Provisioning.parse(doc() + "\n  ", clientKey).mtu)
   }
 
+  private fun awgBlock(patch: (JSONObject) -> Unit = {}) = JSONObject().apply {
+    put("port", 51821)
+    put("addresses", JSONArray(listOf("10.66.67.2/32", "fd66:66:67::2/128")))
+    put("dns", JSONArray(listOf("10.66.67.1")))
+    put("probe", "10.66.67.1:8787")
+    put("jc", 5); put("jmin", 40); put("jmax", 70)
+    put("s1", 30); put("s2", 100); put("s3", 20); put("s4", 10)
+    put("h1", "100000000-199999999"); put("h2", "200000000-299999999")
+    put("h3", "300000000-399999999"); put("h4", "400000000-499999999")
+    patch(this)
+  }
+
+  /** Same vectors as the AmneziaWG block in provisioning.test.ts. */
+  @Test fun amneziaWgParameters() {
+    assertEquals(51821, Provisioning.parse(doc { it.put("awg", awgBlock()) }, clientKey).awg?.port)
+    assertNull(Provisioning.parse(doc(), clientKey).awg)
+    val bad = listOf<(JSONObject) -> Unit>(
+      { it.put("port", 51820) },
+      { it.put("addresses", JSONArray(listOf("10.66.67.2/32"))) },
+      { it.put("probe", "8.8.8.8:80") },
+      { it.put("jc", 17) },
+      { it.put("jmin", 80); it.put("jmax", 70) },
+      { it.put("jmax", 2000) },
+      { it.put("s1", 44); it.put("s2", 100) },
+      { it.put("h1", "1-10") },
+      { it.put("h2", "299999999-200000000") },
+      { it.put("h2", "150000000-250000000") },
+      { it.put("h3", 300000000) },
+    )
+    bad.forEachIndexed { i, patch ->
+      assertEquals("case ${i}", "BAD_AWG", issueOf(doc { it.put("awg", awgBlock(patch)) }))
+    }
+  }
+
   @Test fun primitiveValidators() {
     assertTrue(Provisioning.isIpv6("fd66:66:66::2"))
     assertFalse(Provisioning.isIpv6("1::2::3"))

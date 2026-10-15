@@ -34,7 +34,7 @@ CONF_DIR=/etc/sentinel
 ENV_FILE=$CONF_DIR/server.env
 
 # ---------- configuration (persisted so sentinel-peer can read it) ----------
-CONFIG_VARS=(WAN_IF WG_PORT SSH_PORT PROBE_PORT MTU ENABLE_IPV6 PUBLIC_ENDPOINT PUBLIC_IPV4 PUBLIC_IPV6 ALT_PORTS)
+CONFIG_VARS=(WAN_IF WG_PORT SSH_PORT PROBE_PORT MTU ENABLE_IPV6 PUBLIC_ENDPOINT PUBLIC_IPV4 PUBLIC_IPV6 ALT_PORTS AWG_ENABLE AWG_PORT)
 if [[ -f $ENV_FILE ]]; then
   info "loading existing $ENV_FILE (variables set on the command line take precedence)"
   # Remember what the caller passed so the saved file cannot silently override it
@@ -64,6 +64,17 @@ WG_NET4=10.66.66.0/24
 WG_GW4=10.66.66.1
 WG_NET6=fd66:66:66::/64
 WG_GW6=fd66:66:66::1
+
+# AmneziaWG (obfuscated WireGuard, ADR 0004): separate interface, port and subnet,
+# same server key. AWG_ENABLE=0 disables it.
+AWG_ENABLE=${AWG_ENABLE:-1}
+AWG_PORT=${AWG_PORT:-51821}
+AWG_IF=awg0
+AWG_NET4=10.66.67.0/24
+AWG_GW4=10.66.67.1
+AWG_NET6=fd66:66:67::/64
+AWG_GW6=fd66:66:67::1
+AWG_ENV=/etc/sentinel/awg.env
 
 [[ -n $WAN_IF ]] || die "could not detect WAN interface; set WAN_IF"
 ip link show "$WAN_IF" >/dev/null 2>&1 || die "WAN_IF=$WAN_IF does not exist"
@@ -110,6 +121,8 @@ PUBLIC_ENDPOINT=$PUBLIC_ENDPOINT
 PUBLIC_IPV4=$PUBLIC_IPV4
 PUBLIC_IPV6=$PUBLIC_IPV6
 ALT_PORTS="$ALT_PORTS"
+AWG_ENABLE=$AWG_ENABLE
+AWG_PORT=$AWG_PORT
 EOF
 chmod 0644 "$ENV_FILE"   # contains no secrets; read by the probe service
 umask 022
@@ -191,6 +204,70 @@ fi
 install -d -m 0700 $CONF_DIR/peers
 [[ -f $CONF_DIR/peers.tsv ]] || (umask 077; printf 'public_key\tlabel\tipv4\tipv6\tcreated_utc\n' > $CONF_DIR/peers.tsv)
 
+# ---------- AmneziaWG (optional, ADR 0004) ----------
+if [[ $AWG_ENABLE == 1 ]]; then
+  bash "$SCRIPT_DIR/install-amneziawg.sh"
+  if [[ ! -f $AWG_ENV ]]; then
+    info "generating AmneziaWG obfuscation parameters (once; changing them breaks existing clients)"
+    # Not secrets: they shape packet sizes/headers, the tunnel crypto is unchanged.
+    python3 - > "$AWG_ENV" <<'PY'
+import secrets
+r = secrets.SystemRandom()
+s1 = r.randint(15, 150)
+s2 = r.randint(15, 150)
+while s1 + 56 == s2:            # AWG rule: init+padding must not equal response size
+    s2 = r.randint(15, 150)
+s3, s4 = r.randint(15, 64), r.randint(0, 32)
+# Four disjoint header ranges far away from WireGuard's 1..4.
+cuts = sorted(r.sample(range(100_000_000, 4_000_000_000, 1_000), 8))
+h = [f"{cuts[i]}-{cuts[i + 1] - 1}" for i in range(0, 8, 2)]
+print(f"AWG_JC={r.randint(4, 8)}\nAWG_JMIN=40\nAWG_JMAX=70")
+print(f"AWG_S1={s1}\nAWG_S2={s2}\nAWG_S3={s3}\nAWG_S4={s4}")
+for i, v in enumerate(h, 1):
+    print(f"AWG_H{i}={v}")
+PY
+    chmod 0644 "$AWG_ENV"
+  fi
+  # shellcheck disable=SC1090
+  . "$AWG_ENV"
+  install -d -m 0700 /etc/amnezia/amneziawg
+  AWG_ADDR="$AWG_GW4/24"
+  [[ $ENABLE_IPV6 == 1 ]] && AWG_ADDR="$AWG_ADDR, $AWG_GW6/64"
+  AWG_CONF=/etc/amnezia/amneziawg/$AWG_IF.conf
+  if [[ ! -f $AWG_CONF ]]; then
+    info "writing $AWG_CONF"
+    (umask 077; cat > "$AWG_CONF" <<EOF
+# Managed by Sentinel. Same server key as wg0; peers managed by sentinel-peer.
+[Interface]
+Address = $AWG_ADDR
+ListenPort = $AWG_PORT
+MTU = $MTU
+PostUp = awg set %i private-key /etc/wireguard/$WG_IF.key
+Jc = $AWG_JC
+Jmin = $AWG_JMIN
+Jmax = $AWG_JMAX
+S1 = $AWG_S1
+S2 = $AWG_S2
+S3 = $AWG_S3
+S4 = $AWG_S4
+H1 = $AWG_H1
+H2 = $AWG_H2
+H3 = $AWG_H3
+H4 = $AWG_H4
+EOF
+)
+  else
+    sed -i "/^Address = /d; s|^ListenPort = .*|ListenPort = $AWG_PORT|; s|^MTU = .*|MTU = $MTU|" "$AWG_CONF"
+    sed -i "0,/^\[Interface\]/s||[Interface]\nAddress = $AWG_ADDR|" "$AWG_CONF"
+  fi
+  # No kernel module: awg-quick falls back to the userspace implementation.
+  install -d /etc/systemd/system/awg-quick@$AWG_IF.service.d
+  cat > /etc/systemd/system/awg-quick@$AWG_IF.service.d/sentinel.conf <<'EOF'
+[Service]
+Environment=WG_QUICK_USERSPACE_IMPLEMENTATION=amneziawg-go
+EOF
+fi
+
 # ---------- DNS resolver (in-tunnel only, no query logs) ----------
 info "configuring unbound"
 UNBOUND_IF="    interface: $WG_GW4"
@@ -200,6 +277,18 @@ if [[ $ENABLE_IPV6 == 1 ]]; then
     interface: $WG_GW6"
   UNBOUND_ACL="$UNBOUND_ACL
     access-control: $WG_NET6 allow"
+fi
+if [[ $AWG_ENABLE == 1 ]]; then
+  UNBOUND_IF="$UNBOUND_IF
+    interface: $AWG_GW4"
+  UNBOUND_ACL="$UNBOUND_ACL
+    access-control: $AWG_NET4 allow"
+  if [[ $ENABLE_IPV6 == 1 ]]; then
+    UNBOUND_IF="$UNBOUND_IF
+    interface: $AWG_GW6"
+    UNBOUND_ACL="$UNBOUND_ACL
+    access-control: $AWG_NET6 allow"
+  fi
 fi
 cat > /etc/unbound/unbound.conf.d/sentinel.conf <<EOF
 # Resolver for VPN clients only. Privacy: no query or reply logging.
@@ -253,11 +342,23 @@ install -m 0644 "$SCRIPT_DIR/sentinel-probe.service" /etc/systemd/system/sentine
 # ---------- firewall with automatic rollback ----------
 info "rendering nftables ruleset"
 RULES=$(mktemp)
+TUN_IFS="\"$WG_IF\""
+TUN_NETS4="$WG_NET4"
+TUN_GWS4="$WG_GW4"
+TUN_NETS6="$WG_NET6"
+AWG_INPUT=""
+if [[ $AWG_ENABLE == 1 ]]; then
+  TUN_IFS="$TUN_IFS, \"$AWG_IF\""
+  TUN_NETS4="$TUN_NETS4, $AWG_NET4"
+  TUN_GWS4="$TUN_GWS4, $AWG_GW4"
+  TUN_NETS6="$TUN_NETS6, $AWG_NET6"
+  AWG_INPUT="udp dport $AWG_PORT accept"
+fi
 V6_FORWARD=""
 V6_NAT=""
 if [[ $ENABLE_IPV6 == 1 ]]; then
-  V6_FORWARD="iifname \"$WG_IF\" oifname \"$WAN_IF\" ip6 saddr $WG_NET6 ip6 daddr != @blocked6 accept"
-  V6_NAT="oifname \"$WAN_IF\" ip6 saddr $WG_NET6 masquerade"
+  V6_FORWARD="iifname { $TUN_IFS } oifname \"$WAN_IF\" ip6 saddr { $TUN_NETS6 } ip6 daddr != @blocked6 accept"
+  V6_NAT="oifname \"$WAN_IF\" ip6 saddr { $TUN_NETS6 } masquerade"
 fi
 ALT_REDIRECT=""
 if [[ -n $ALT_PORTS ]]; then
@@ -269,6 +370,8 @@ sed -e "s|@WAN_IF@|$WAN_IF|g" -e "s|@WG_IF@|$WG_IF|g" -e "s|@WG_PORT@|$WG_PORT|g
     -e "s|@SSH_PORT@|$SSH_PORT|g" -e "s|@PROBE_PORT@|$PROBE_PORT|g" \
     -e "s|@WG_NET4@|$WG_NET4|g" -e "s|@WG_NET6@|$WG_NET6|g" \
     -e "s|@WG_GW4@|$WG_GW4|g" \
+    -e "s|@TUN_IFS@|$TUN_IFS|g" -e "s|@TUN_NETS4@|$TUN_NETS4|g" -e "s|@TUN_GWS4@|$TUN_GWS4|g" \
+    -e "s|@AWG_INPUT@|$AWG_INPUT|g" \
     -e "s|@V6_FORWARD@|$V6_FORWARD|g" -e "s|@V6_NAT@|$V6_NAT|g" \
     "$SCRIPT_DIR/nftables-sentinel.nft" > "$RULES"
 nft -c -f "$RULES" || die "rendered ruleset failed validation; nothing applied"
@@ -300,8 +403,12 @@ rm -f "$RULES"
 # ---------- start services ----------
 systemctl enable --quiet --now "wg-quick@$WG_IF"
 systemctl restart "wg-quick@$WG_IF"
-systemctl restart unbound
 systemctl daemon-reload
+if [[ $AWG_ENABLE == 1 ]]; then
+  systemctl enable --quiet --now "awg-quick@$AWG_IF"
+  systemctl restart "awg-quick@$AWG_IF"
+fi
+systemctl restart unbound
 systemctl enable --quiet --now sentinel-probe
 systemctl restart sentinel-probe
 

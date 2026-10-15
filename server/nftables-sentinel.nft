@@ -1,10 +1,11 @@
 #!/usr/sbin/nft -f
 # Sentinel VPN firewall (template rendered by setup-server.sh).
 # Default-deny inbound and forward. Notable rules:
-#  - client isolation: VPN clients can never reach each other
+#  - client isolation: VPN clients can never reach each other (within or across tunnels)
 #  - clients cannot reach private/link-local ranges, incl. cloud metadata (169.254.169.254)
 #  - clients can reach only DNS + probe on the server itself
 #  - no rule logs anything (privacy)
+# Tunnel interfaces: wg0 (WireGuard) and, when enabled, awg0 (AmneziaWG, ADR 0004).
 flush ruleset
 
 table inet sentinel {
@@ -32,18 +33,19 @@ table inet sentinel {
     ip protocol icmp icmp type { echo-request, destination-unreachable, time-exceeded, parameter-problem } limit rate 20/second accept
     ip6 nexthdr icmpv6 icmpv6 type { echo-request, destination-unreachable, packet-too-big, time-exceeded, parameter-problem, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept
 
-    # Management. Restrict further (source allowlist) once you have a stable admin IP.
-    # No global rate limit: a shared limit lets internet scanners lock the operator out.
-    # sshd accepts keys only (see OPERATIONS.md); add a source allowlist once the admin IP is stable.
-    iifname != "@WG_IF@" tcp dport @SSH_PORT@ ct state new accept
+    # Management. No global rate limit: a shared limit lets internet scanners lock the
+    # operator out. sshd accepts keys only (see OPERATIONS.md); add a source allowlist
+    # once the admin IP is stable. Never reachable from inside a tunnel.
+    iifname != { @TUN_IFS@ } tcp dport @SSH_PORT@ ct state new accept
 
-    # WireGuard itself (unauthenticated packets are silently dropped by WireGuard).
+    # Tunnel endpoints (unauthenticated packets are silently dropped by (Amnezia)WireGuard).
     udp dport @WG_PORT@ accept
+    @AWG_INPUT@
 
     # Services offered to authenticated tunnel clients only.
-    iifname "@WG_IF@" udp dport 53 accept
-    iifname "@WG_IF@" tcp dport 53 accept
-    iifname "@WG_IF@" ip daddr @WG_GW4@ tcp dport @PROBE_PORT@ accept
+    iifname { @TUN_IFS@ } udp dport 53 accept
+    iifname { @TUN_IFS@ } tcp dport 53 accept
+    iifname { @TUN_IFS@ } ip daddr { @TUN_GWS4@ } tcp dport @PROBE_PORT@ accept
   }
 
   chain forward {
@@ -51,13 +53,13 @@ table inet sentinel {
     ct state established,related accept
     ct state invalid drop
 
-    # Client isolation: no client-to-client traffic.
-    iifname "@WG_IF@" oifname "@WG_IF@" drop
+    # Client isolation: no client-to-client traffic, within or across tunnel interfaces.
+    iifname { @TUN_IFS@ } oifname { @TUN_IFS@ } drop
 
     # Limit abuse: no direct outbound SMTP from clients.
-    iifname "@WG_IF@" tcp dport 25 drop
+    iifname { @TUN_IFS@ } tcp dport 25 drop
 
-    iifname "@WG_IF@" oifname "@WAN_IF@" ip saddr @WG_NET4@ ip daddr != @blocked4 accept
+    iifname { @TUN_IFS@ } oifname "@WAN_IF@" ip saddr { @TUN_NETS4@ } ip daddr != @blocked4 accept
     @V6_FORWARD@
   }
 
@@ -72,7 +74,7 @@ table inet sentinel {
 
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
-    oifname "@WAN_IF@" ip saddr @WG_NET4@ masquerade
+    oifname "@WAN_IF@" ip saddr { @TUN_NETS4@ } masquerade
     @V6_NAT@
   }
 }

@@ -21,7 +21,7 @@ import {
   vpnReducer,
   type VpnState,
 } from './stateMachine';
-import type { Diagnostics, NetworkReport, ProbeResult, Profile, VpnErrorCode, VpnPhase } from './types';
+import type { Diagnostics, NetworkReport, ProbeResult, Profile, TransportMode, VpnErrorCode, VpnPhase } from './types';
 import type { VpnProvider } from './VpnProvider';
 
 const DIAGNOSTICS_POLL_MS = 2_000;
@@ -57,6 +57,7 @@ export interface VpnContextValue {
   copyPublicKey(profileId: string): Promise<void>;
   scanQrCode(): Promise<string>;
   getNetworkReport(): Promise<NetworkReport>;
+  setTransportMode(profileId: string, mode: TransportMode): Promise<void>;
 }
 
 const VpnContext = createContext<VpnContextValue | null>(null);
@@ -227,6 +228,7 @@ export function VpnProviderRoot({
 
   const selectedProfile =
     profiles.find(p => p.id === (activeProfileId ?? selectedId) && p.complete) ??
+    profiles.find(p => p.selected && p.complete) ??
     profiles.find(p => p.complete) ??
     null;
 
@@ -313,6 +315,15 @@ export function VpnProviderRoot({
     [provider, refreshProfiles],
   );
 
+  const selectProfile = useCallback(
+    (id: string) => {
+      setSelectedId(id);
+      // Persist natively so the choice survives restarts; the in-memory choice still applies if it fails.
+      provider.selectProfile(id).catch(() => {});
+    },
+    [provider],
+  );
+
   const deleteProfile = useCallback(
     async (id: string) => {
       await provider.deleteProfile(id);
@@ -331,7 +342,7 @@ export function VpnProviderRoot({
       selectedProfile,
       diagnostics,
       nowMs,
-      selectProfile: setSelectedId,
+      selectProfile,
       connect,
       disconnect,
       reconnect,
@@ -344,6 +355,10 @@ export function VpnProviderRoot({
       copyPublicKey: (id: string) => provider.copyPublicKey(id),
       scanQrCode: () => provider.scanQrCode(),
       getNetworkReport: () => provider.getNetworkReport(),
+      setTransportMode: async (id: string, mode: TransportMode) => {
+        await provider.setTransportMode(id, mode);
+        await refreshProfiles();
+      },
     }),
     [
       provider,
@@ -353,6 +368,7 @@ export function VpnProviderRoot({
       selectedProfile,
       diagnostics,
       nowMs,
+      selectProfile,
       connect,
       disconnect,
       reconnect,

@@ -162,3 +162,52 @@ describe('validateProvisioning', () => {
     }
   });
 });
+
+describe('AmneziaWG parameters (blocking-resistant mode)', () => {
+  const awg = {
+    port: 51821,
+    addresses: ['10.66.67.2/32', 'fd66:66:67::2/128'],
+    dns: ['10.66.67.1'],
+    probe: '10.66.67.1:8787',
+    jc: 5,
+    jmin: 40,
+    jmax: 70,
+    s1: 30,
+    s2: 100,
+    s3: 20,
+    s4: 10,
+    h1: '100000000-199999999',
+    h2: '200000000-299999999',
+    h3: '300000000-399999999',
+    h4: '400000000-499999999',
+  };
+  const withAwg = (patch: Record<string, unknown>) => doc({ awg: { ...awg, ...patch } });
+
+  it('accepts a valid block and keeps it optional', () => {
+    const r = validateProvisioning(withAwg({}), CLIENT_KEY);
+    expect(r.ok && r.doc.awg?.port).toBe(51821);
+    const plain = validateProvisioning(doc({}), CLIENT_KEY);
+    expect(plain.ok && plain.doc.awg).toBeNull();
+  });
+
+  it.each([
+    ['port reused', { port: 51820 }],
+    ['port equal to alt port', { port: 443 }],
+    ['bad addresses', { addresses: ['10.66.67.2/32'] }],
+    ['public probe', { probe: '8.8.8.8:80' }],
+    ['too many junk packets', { jc: 17 }],
+    ['jmax below jmin', { jmin: 80, jmax: 70 }],
+    ['junk bigger than MTU floor', { jmax: 2000 }],
+    ['s1+56 == s2', { s1: 44, s2: 100 }],
+    ['header overlapping WireGuard types', { h1: '1-10' }],
+    ['inverted header range', { h2: '299999999-200000000' }],
+    ['overlapping header ranges', { h2: '150000000-250000000' }],
+    ['header not a string', { h3: 300000000 }],
+  ])('rejects %s', (_name, patch) => {
+    const r = validateProvisioning(
+      JSON.stringify({ ...JSON.parse(doc({ altPorts: [443] })), awg: { ...awg, ...patch } }),
+      CLIENT_KEY,
+    );
+    expect(r).toEqual({ ok: false, issue: 'BAD_AWG' });
+  });
+});

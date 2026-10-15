@@ -1,6 +1,6 @@
 [Unit]
 Description=Sentinel in-tunnel verification probe
-After=wg-quick@wg0.service
+After=wg-quick@wg0.service awg-quick@awg0.service
 Requires=wg-quick@wg0.service
 
 [Service]

@@ -34,6 +34,9 @@ Prerequisite: one server provisioned with `server/setup-server.sh`. Record devic
 | A13 | Logs | `adb logcat` during full session contains no private key, config, or destinations | ✅ partial: full logcat after a session has no private key; our app logs only error codes; wireguard-go logs abbreviated peer public keys |
 | A14 | Backup | `adb backup`/device transfer excludes app data | 🚫 |
 | A15 | Battery / throughput | 1 h idle connected + iperf3 through tunnel on a mid-range device | 🚫 |
+| A17 | AmneziaWG fallback (ADR 0004 step 2) | Server drops UDP 51820 and 443 before NAT; profile with an `awg` block in "Otomatik"; connect | ✅ 2026-10-15 (Redmi Note 14 Pro+): candidates WireGuard 51820 → 443 got no handshake (5 s each), AmneziaWG on UDP 51821 handshaked ~0.1 s later in the `:stealth` process; "Bağlı ve doğrulandı", UI shows "AmneziaWG · UDP 51821". First attempt (both engines in one process) crashed the app → fixed by process isolation, then re-tested. |
+| A18 | AmneziaWG → WireGuard | Server drops only UDP 51821, last transport was AmneziaWG, "Otomatik" | ✅ 2026-10-15: AmneziaWG got no handshake in 5 s, was taken down in `:stealth`, WireGuard 51820 handshaked in the main process; no crash |
+| A19 | "Her zaman" (stealth only) | Mode "Her zaman", WireGuard ports blocked | ✅ 2026-10-15: AmneziaWG only, verified (29 ms); server `awg show` handshake + traffic. With UDP 51821 blocked as well the app stayed "Bağlanıyor…/doğrulanamıyor" and never claimed verified |
 | A16 | Port fallback (ADR 0004 step 1) | Block UDP 51820 before NAT on the server, connect a profile with altPorts [443] | ✅ 2026-10-15: no handshake on candidate 1/2 (server dropped 43 packets), switched to UDP 443, verified 7 s after tapping connect; UI shows "WireGuard · UDP 443"; port remembered for next connect |
 
 ## Device acceptance — iOS

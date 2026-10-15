@@ -38,7 +38,7 @@ export const tr = {
     verified:
       'Tünel kuruldu, el sıkışma güncel ve sunucu, trafiğinin tünelden geldiğini doğruladı.',
     reconnecting:
-      'Tünel açık ama son el sıkışma 3 dakikadan eski. Ağ değişmiş veya sunucu yanıt vermiyor olabilir.',
+      'Tünel açık ama sunucuya ulaşıldığı şu an doğrulanamıyor (el sıkışma eskidi ya da doğrulama yanıt vermedi). Ağ değişmiş veya sunucu yanıt vermiyor olabilir.',
     disconnecting: 'Tünel kapatılıyor.',
     failed: 'Tünel kurulamadı. Ayrıntılar aşağıda.',
   } satisfies Record<VpnPhase, string>,
@@ -101,6 +101,7 @@ export const tr = {
     BAD_MTU: 'MTU değeri geçersiz (1280–1420).',
     BAD_KEEPALIVE: 'Keepalive değeri geçersiz (0–120).',
     BAD_PROBE: 'Doğrulama noktası yalnızca özel (tünel içi) bir IPv4 adresi olabilir.',
+    BAD_AWG: 'Erişim engeli modu (AmneziaWG) parametreleri geçersiz.',
     BAD_ALT_PORTS: 'Alternatif portlar geçersiz (en fazla 3, tekrarsız, ana porttan farklı).',
   } satisfies Record<ProvisioningIssue, string>,
   home: {
@@ -150,6 +151,17 @@ export const tr = {
     ipv6No: 'IPv6 tünele alınıp engelleniyor (sunucuda IPv6 çıkışı yok)',
     deleteConfirm: 'Bu profil ve cihazdaki anahtarı silinsin mi? Bu işlem geri alınamaz.',
     cannotDeleteActive: 'Aktif tünelin profili silinemez. Önce bağlantıyı kes.',
+    update: 'Güncelle',
+    cannotUpdateActive: 'Aktif tünelin profili güncellenemez. Önce bağlantıyı kes.',
+    updateHint:
+      'Sunucuda aynı komutu tekrar çalıştır; çıkan yeni QR kodunu okut. Anahtarın değişmez, yalnızca sunucu bilgisi yenilenir.',
+    stealthTitle: 'Erişim engeli modu',
+    stealthBody:
+      'VPN engellenen ağlarda trafiğini olağan UDP trafiğine benzeterek bağlanmayı dener (AmneziaWG). Engellemeyi zorlaştırır; garanti değildir.',
+    stealthAuto: 'Otomatik',
+    stealthAlways: 'Her zaman',
+    stealthAutoHint: 'Önce normal WireGuard denenir; yanıt gelmezse otomatik geçer.',
+    stealthAlwaysHint: 'Doğrudan gizlenmiş bağlantı kullanılır. Değişiklik bir sonraki bağlantıda geçerli olur.',
   },
   protection: {
     title: 'Koruma ve Doğrulama',
@@ -283,6 +295,8 @@ export const tr = {
         waiting: 'Sunucunun yanıtı bekleniyor.',
         never:
           'Sunucu hiç yanıt vermedi. Bu ağ VPN trafiğini (UDP) engelliyor olabilir ya da sunucu kapalı. Başka bir ağda (ör. mobil veri) dene.',
+        neverStealth:
+          'Sunucu hiç yanıt vermedi; bu ağ normal VPN trafiğini engelliyor olabilir. Erişim engeli modunu açıp tekrar dene.',
         stale: 'Son el sıkışma 3 dakikadan eski: ağ değişti veya sunucuya ulaşılamıyor.',
         tunnelDown: 'Tünel kapalı olduğu için kontrol edilmedi.',
       },
@@ -299,6 +313,7 @@ export const tr = {
       addServer: 'Sunucu ekle',
       connect: 'Bağlan',
       reconnect: 'Yeniden bağlan',
+      enableStealth: 'Erişim engeli modunu aç',
       openVpnSettings: 'Sistem VPN ayarlarını aç',
       loginToWifi: '',
     } satisfies Record<DoctorFix, string>,

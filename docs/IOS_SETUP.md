@@ -60,6 +60,7 @@ Verify each step against the README — do not trust this summary if they differ
 - `diagnostics` shows real handshake/bytes via `sendProviderMessage("stats")`.
 
 ## Known gaps in the iOS sources
+- Blocking-resistant mode (AmneziaWG, ADR 0004) is Android-only; iOS reports `hasStealth: false` and only tries WireGuard plus `altPorts`. Integrating amneziawg-apple needs a macOS build and an on-device memory check of the extension.
 - `alwaysOn`/`lockdown` diagnostics are reported as `unknown` (no reliable public API).
 - No on-demand rules yet (roadmap: network trust rules).
 - `openSystemVpnSettings` opens the app's Settings page; iOS has no public deep link to VPN settings.

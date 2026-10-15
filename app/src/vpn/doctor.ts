@@ -21,7 +21,13 @@ export type DoctorCheckId =
 
 export type DoctorStatus = 'pass' | 'fail' | 'warn' | 'skip';
 
-export type DoctorFix = 'addServer' | 'connect' | 'reconnect' | 'openVpnSettings' | 'loginToWifi';
+export type DoctorFix =
+  | 'addServer'
+  | 'connect'
+  | 'reconnect'
+  | 'openVpnSettings'
+  | 'loginToWifi'
+  | 'enableStealth';
 
 export interface DoctorCheck {
   id: DoctorCheckId;
@@ -40,6 +46,8 @@ export interface DoctorInput {
   probeOffered: boolean;
   probe: ProbeResult | null;
   nowMs: number;
+  /** The server offers the blocking-resistant transport and it is not forced on yet. */
+  stealthSuggestible?: boolean;
 }
 
 export interface DoctorResult {
@@ -106,7 +114,9 @@ export function diagnose(input: DoctorInput): DoctorResult {
     const waitedLong = input.upSinceMs !== null && input.nowMs - input.upSinceMs >= NO_HANDSHAKE_GRACE_MS;
     add(
       waitedLong
-        ? { id: 'handshake', status: 'fail', reason: 'never', fix: 'reconnect' }
+        ? input.stealthSuggestible
+          ? { id: 'handshake', status: 'fail', reason: 'neverStealth', fix: 'enableStealth' }
+          : { id: 'handshake', status: 'fail', reason: 'never', fix: 'reconnect' }
         : { id: 'handshake', status: 'warn', reason: 'waiting' },
     );
   } else {

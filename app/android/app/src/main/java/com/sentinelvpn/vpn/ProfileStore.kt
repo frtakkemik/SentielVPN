@@ -74,20 +74,41 @@ class ProfileStore(context: Context) {
   fun delete(id: String) {
     save(list().filterNot { it.id == id })
     keys.edit().remove(id).commit()
-    prefs.edit().remove("port_$id").apply()
+    prefs.edit().remove("port_$id").remove("transport_$id").remove("mode_$id").apply()
     if (lastProfileId() == id) setLastProfileId(null)
   }
 
   /** Decrypts the private key for immediate use by the tunnel; callers must not retain or log it. */
   @Synchronized
   fun privateKey(id: String): Key {
-    val b64 = keys.getString(id, null) ?: throw VpnException(VpnErrors.KEY_STORE_ERROR, "missing key")
-    val raw = KeyVault.open(Base64.decode(b64, Base64.NO_WRAP), id)
+    val raw = privateKeyBytes(id)
     try {
       return Key.fromBytes(raw)
     } finally {
       raw.fill(0)
     }
+  }
+
+  /** Raw 32-byte private key for the AmneziaWG transport. Caller must zero the array after use. */
+  @Synchronized
+  fun privateKeyBytes(id: String): ByteArray {
+    val b64 = keys.getString(id, null) ?: throw VpnException(VpnErrors.KEY_STORE_ERROR, "missing key")
+    return KeyVault.open(Base64.decode(b64, Base64.NO_WRAP), id)
+  }
+
+  /** Last transport that completed a handshake, e.g. "wg:443" or "awg:51821". */
+  fun preferredTransport(id: String): String? = prefs.getString("transport_$id", null)
+
+  fun setPreferredTransport(id: String, value: String) {
+    prefs.edit().putString("transport_$id", value).apply()
+  }
+
+  /** "auto" (WireGuard first, AmneziaWG fallback) or "stealth" (AmneziaWG only). */
+  fun transportMode(id: String): String = prefs.getString("mode_$id", "auto") ?: "auto"
+
+  fun setTransportMode(id: String, mode: String) {
+    require(mode == "auto" || mode == "stealth")
+    prefs.edit().putString("mode_$id", mode).apply()
   }
 
   fun lastProfileId(): String? = prefs.getString(KEY_LAST, null)
@@ -144,6 +165,17 @@ class ProfileStore(context: Context) {
         put("persistentKeepalive", d.persistentKeepalive)
         d.probe?.let { put("probe", it.toEndpointString()) }
         if (d.altPorts.isNotEmpty()) put("altPorts", JSONArray(d.altPorts))
+        d.awg?.let { a ->
+          put("awg", JSONObject().apply {
+            put("port", a.port)
+            put("addresses", JSONArray(a.addresses))
+            put("dns", JSONArray(a.dns))
+            a.probe?.let { put("probe", it.toEndpointString()) }
+            put("jc", a.jc); put("jmin", a.jmin); put("jmax", a.jmax)
+            put("s1", a.s1); put("s2", a.s2); put("s3", a.s3); put("s4", a.s4)
+            put("h1", a.h1); put("h2", a.h2); put("h3", a.h3); put("h4", a.h4)
+          })
+        }
       })
     }
   }

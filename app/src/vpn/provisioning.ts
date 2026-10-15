@@ -31,7 +31,36 @@ export interface ProvisioningDoc {
   probe: { host: string; port: number } | null;
   /** Extra UDP ports on the same host the server redirects to WireGuard (tried in order). */
   altPorts: number[];
+  /** AmneziaWG transport (blocking-resistant mode, ADR 0004); null when the server has none. */
+  awg: AwgParams | null;
 }
+
+/**
+ * Obfuscation parameters for AmneziaWG. They shape packet sizes and header values;
+ * they are not keys — the tunnel crypto is WireGuard's. Bounds keep a hostile document
+ * from producing fragmented (suspicious) or absurd packets.
+ */
+export interface AwgParams {
+  port: number;
+  addresses: string[];
+  dns: string[];
+  probe: { host: string; port: number } | null;
+  jc: number;
+  jmin: number;
+  jmax: number;
+  s1: number;
+  s2: number;
+  s3: number;
+  s4: number;
+  h1: string;
+  h2: string;
+  h3: string;
+  h4: string;
+}
+
+const AWG_JUNK_MAX = 1280;
+const HEADER_MIN = 5; // 1..4 are WireGuard's own message types
+const HEADER_MAX = 4_294_967_295;
 
 export type ProvisioningIssue =
   | 'TOO_LARGE'
@@ -46,7 +75,8 @@ export type ProvisioningIssue =
   | 'BAD_MTU'
   | 'BAD_KEEPALIVE'
   | 'BAD_PROBE'
-  | 'BAD_ALT_PORTS';
+  | 'BAD_ALT_PORTS'
+  | 'BAD_AWG';
 
 export type ProvisioningResult =
   | { ok: true; doc: ProvisioningDoc }
@@ -153,6 +183,105 @@ export function isPrivateIpv4(s: string): boolean {
   }
   const [a = -1, b = -1] = s.split('.').map(Number);
   return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+}
+
+function intIn(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+}
+
+/** Parses "a" or "a-b" into an inclusive range, or null. */
+export function parseHeaderRange(v: unknown): [number, number] | null {
+  if (typeof v !== 'string') {
+    return null;
+  }
+  const m = /^(\d{1,10})(?:-(\d{1,10}))?$/.exec(v);
+  if (!m) {
+    return null;
+  }
+  const lo = Number(m[1]);
+  const hi = m[2] === undefined ? lo : Number(m[2]);
+  return lo >= HEADER_MIN && hi <= HEADER_MAX && lo <= hi ? [lo, hi] : null;
+}
+
+function validAddressPair(a: unknown): a is string[] {
+  return (
+    Array.isArray(a) &&
+    a.length === 2 &&
+    a.every(x => typeof x === 'string' && isHostCidr(x)) &&
+    a.filter(x => isIpv4((x as string).split('/')[0] ?? '')).length === 1
+  );
+}
+
+function validDnsList(d: unknown): d is string[] {
+  return (
+    Array.isArray(d) &&
+    d.length >= 1 &&
+    d.length <= 4 &&
+    d.every(x => typeof x === 'string' && (isIpv4(x) || isIpv6(x)))
+  );
+}
+
+function parseAwg(raw: unknown, usedPorts: number[]): AwgParams | null | 'invalid' {
+  if (raw === undefined || raw === null) {
+    return null;
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    return 'invalid';
+  }
+  const o = raw as Record<string, unknown>;
+  if (!intIn(o.port, 1, 65535) || usedPorts.includes(o.port)) {
+    return 'invalid';
+  }
+  if (!validAddressPair(o.addresses) || !validDnsList(o.dns)) {
+    return 'invalid';
+  }
+  let probe: AwgParams['probe'] = null;
+  if (o.probe !== undefined && o.probe !== null) {
+    const p = typeof o.probe === 'string' ? parseHostPort(o.probe) : null;
+    if (!p || p.kind !== 'ipv4' || !isPrivateIpv4(p.host)) {
+      return 'invalid';
+    }
+    probe = { host: p.host, port: p.port };
+  }
+  if (
+    !intIn(o.jc, 0, 16) ||
+    !intIn(o.jmin, 0, AWG_JUNK_MAX) ||
+    !intIn(o.jmax, o.jmin, AWG_JUNK_MAX) ||
+    !intIn(o.s1, 0, 512) ||
+    !intIn(o.s2, 0, 512) ||
+    !intIn(o.s3, 0, 512) ||
+    !intIn(o.s4, 0, 64) ||
+    o.s1 + 56 === o.s2 // would make init and response packets the same size
+  ) {
+    return 'invalid';
+  }
+  const ranges = [o.h1, o.h2, o.h3, o.h4].map(parseHeaderRange);
+  if (ranges.some(r => r === null)) {
+    return 'invalid';
+  }
+  const sorted = (ranges as [number, number][]).slice().sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i]![0] <= sorted[i - 1]![1]) {
+      return 'invalid'; // overlapping header ranges make message types ambiguous
+    }
+  }
+  return {
+    port: o.port,
+    addresses: o.addresses,
+    dns: o.dns,
+    probe,
+    jc: o.jc,
+    jmin: o.jmin,
+    jmax: o.jmax as number,
+    s1: o.s1,
+    s2: o.s2,
+    s3: o.s3,
+    s4: o.s4,
+    h1: o.h1 as string,
+    h2: o.h2 as string,
+    h3: o.h3 as string,
+    h4: o.h4 as string,
+  };
 }
 
 // ---------- document validation ----------
@@ -263,6 +392,11 @@ export function validateProvisioning(
     altPorts = a as number[];
   }
 
+  const awg = parseAwg(o.awg, [endpoint.port, ...altPorts]);
+  if (awg === 'invalid') {
+    return { ok: false, issue: 'BAD_AWG' };
+  }
+
   return {
     ok: true,
     doc: {
@@ -277,6 +411,7 @@ export function validateProvisioning(
       persistentKeepalive: keepalive,
       probe,
       altPorts,
+      awg,
     },
   };
 }

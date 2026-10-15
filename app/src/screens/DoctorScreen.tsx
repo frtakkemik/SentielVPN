@@ -49,6 +49,7 @@ export function DoctorScreen({ onClose, onOpenServers }: { onClose: () => void; 
           probeOffered: profile?.hasProbe ?? false,
           probe,
           nowMs: Date.now(),
+          stealthSuggestible: !!profile?.hasStealth && profile.transportMode !== 'stealth',
         }),
       );
     } finally {
@@ -72,6 +73,14 @@ export function DoctorScreen({ onClose, onOpenServers }: { onClose: () => void; 
         return;
       case 'loginToWifi':
         return; // instruction only: the OS shows its own sign-in notification
+      case 'enableStealth': {
+        const target = vpn.profiles.find(p => p.id === vpn.state.status?.activeProfileId) ?? vpn.selectedProfile;
+        if (target) {
+          await vpn.setTransportMode(target.id, 'stealth');
+          await vpn.reconnect();
+        }
+        return;
+      }
     }
   };
 

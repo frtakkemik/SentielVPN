@@ -18,12 +18,17 @@ Status: M0–M2 implemented (Android built), M3 sources written (iOS **not built
 │  ProfileStore + KeyVault         │  SharedKeychain           │
 │  GoBackend (wireguard-go)        │  NETunnelProviderManager  │
 │  GoBackend$VpnService            │  ─ extension process ─    │
+│  RemoteAwgTransport ─ Binder ─┐  │                           │
+│  ─ :stealth process ─         │  │                           │
+│  StealthService + AmneziaWG ◄─┘  │                           │
 │                                  │  PacketTunnelProvider     │
 │                                  │  WireGuardKit (wg-go)     │
 └───────────────────────────────────┴──────────────────────────┘
             │ WireGuard/UDP                     
 ┌───────────▼──────────── server (Ubuntu 24.04) ──────────────┐
 │ wg0 10.66.66.1/24 (+ fd66:66:66::1/64 if IPv6 egress)        │
+│ awg0 10.66.67.1/24 UDP 51821 (AmneziaWG, same server key)    │
+│ UDP 443 → 51820 redirect (alternate port)                    │
 │ nftables: default-deny, client isolation, no private dests  │
 │ unbound on 10.66.66.1 (no query logs)                        │
 │ sentinel-probe on 10.66.66.1:8787 (tunnel-only)              │
@@ -36,6 +41,9 @@ There is no control-plane API yet (M4). Provisioning is manual and two-step, whi
 1. App → "Sunucu ekle": native code generates an X25519 key pair; only the public key is shown.
 2. Operator → `sudo sentinel-peer add <PUBKEY> <label>` → prints a provisioning JSON (no secrets).
 3. App → paste JSON → native validates (`Provisioning.kt` / `TunnelDoc.swift`) and stores it.
+
+## Transports (ADR 0004)
+Per connection the Android controller tries: last working transport, WireGuard on the primary port, `altPorts`, then AmneziaWG (`awg` block), waiting 5 s for a handshake on each. AmneziaWG runs in the separate `:stealth` process because its Go runtime cannot share a process with the official WireGuard library. iOS currently offers WireGuard (+ alternate ports) only and reports `hasStealth: false`.
 
 ## Provisioning document v1
 

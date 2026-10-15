@@ -100,6 +100,10 @@ export function parseProfile(raw: unknown): Profile {
     dns: strArray(o, 'dns'),
     ipv6Egress: bool(o, 'ipv6Egress'),
     hasProbe: bool(o, 'hasProbe'),
+    // Older native builds may not send these; absent means "no obfuscated transport".
+    hasStealth: o.hasStealth === true,
+    selected: o.selected === true,
+    transportMode: o.transportMode === 'stealth' ? 'stealth' : 'auto',
   };
 }
 

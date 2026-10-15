@@ -83,6 +83,12 @@ describe('Connection Doctor', () => {
     ).toMatchObject({ id: 'handshake', reason: 'never', fix: 'reconnect' });
   });
 
+  it('suggests the blocking-resistant mode when the server never answers and it is available', () => {
+    expect(
+      culpritOf({ lastHandshakeMs: null, probe: null, nowMs: T0 + NO_HANDSHAKE_GRACE_MS + 1, stealthSuggestible: true }),
+    ).toMatchObject({ id: 'handshake', reason: 'neverStealth', fix: 'enableStealth' });
+  });
+
   it('flags a stale handshake', () => {
     expect(culpritOf({ lastHandshakeMs: T0, nowMs: T0 + 200_000 })).toMatchObject({ id: 'handshake', reason: 'stale' });
   });

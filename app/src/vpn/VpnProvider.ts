@@ -9,7 +9,7 @@ import {
   parseProfile,
   parseTunnelStatus,
 } from './nativeGuards';
-import type { Diagnostics, NetworkReport, ProbeResult, Profile, TunnelStatus } from './types';
+import type { Diagnostics, NetworkReport, ProbeResult, Profile, TransportMode, TunnelStatus } from './types';
 
 export interface Unsubscribe {
   (): void;
@@ -24,6 +24,7 @@ export interface VpnProvider {
   createDraftProfile(name: string): Promise<Profile>;
   completeProfile(id: string, provisioningJson: string): Promise<Profile>;
   deleteProfile(id: string): Promise<void>;
+  selectProfile(id: string): Promise<void>;
   requestPermission(): Promise<boolean>;
   connect(profileId: string): Promise<void>;
   disconnect(): Promise<void>;
@@ -33,6 +34,7 @@ export interface VpnProvider {
   copyPublicKey(profileId: string): Promise<void>;
   scanQrCode(): Promise<string>;
   getNetworkReport(): Promise<NetworkReport>;
+  setTransportMode(profileId: string, mode: TransportMode): Promise<void>;
   getPrivacyAccepted(): Promise<boolean>;
   setPrivacyAccepted(accepted: boolean): Promise<void>;
 }
@@ -84,6 +86,10 @@ export class NativeVpnProvider implements VpnProvider {
     return call(() => this.native.deleteProfile(id));
   }
 
+  selectProfile(id: string) {
+    return call(() => this.native.selectProfile(id));
+  }
+
   requestPermission() {
     return call(() => this.native.requestPermission());
   }
@@ -114,6 +120,10 @@ export class NativeVpnProvider implements VpnProvider {
 
   getNetworkReport() {
     return call(async () => parseNetworkReport(await this.native.getNetworkReport()));
+  }
+
+  setTransportMode(profileId: string, mode: TransportMode) {
+    return call(() => this.native.setTransportMode(profileId, mode));
   }
 
   scanQrCode() {
@@ -164,6 +174,9 @@ export class UnavailableVpnProvider implements VpnProvider {
   completeProfile() {
     return this.fail();
   }
+  selectProfile() {
+    return this.fail();
+  }
   deleteProfile() {
     return this.fail();
   }
@@ -190,6 +203,9 @@ export class UnavailableVpnProvider implements VpnProvider {
     return this.fail();
   }
   getNetworkReport() {
+    return this.fail();
+  }
+  setTransportMode() {
     return this.fail();
   }
   getPrivacyAccepted() {

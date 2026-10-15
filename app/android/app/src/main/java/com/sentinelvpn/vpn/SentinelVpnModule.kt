@@ -64,6 +64,13 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
     promise.resolve(profileMap(store.complete(id, provisioningJson)))
   }
 
+  override fun selectProfile(id: String, promise: Promise) = guard(promise) {
+    val p = store.get(id) ?: throw VpnException(VpnErrors.PROFILE_NOT_FOUND)
+    if (!p.complete) throw VpnException(VpnErrors.PROFILE_INCOMPLETE)
+    store.setLastProfileId(id)
+    promise.resolve(null)
+  }
+
   override fun deleteProfile(id: String, promise: Promise) = guard(promise) {
     val st = TunnelController.status
     if (st.activeProfileId == id && st.tunnel != "down") {
@@ -216,6 +223,13 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
     )
   }
 
+  override fun setTransportMode(profileId: String, mode: String, promise: Promise) = guard(promise) {
+    if (mode != "auto" && mode != "stealth") throw VpnException(VpnErrors.INVALID_CONFIG)
+    store.get(profileId) ?: throw VpnException(VpnErrors.PROFILE_NOT_FOUND)
+    TunnelController.setTransportMode(profileId, mode)
+    promise.resolve(null)
+  }
+
   override fun openSystemVpnSettings() {
     val intent = Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { ctx.startActivity(intent) }
@@ -264,6 +278,9 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
     putArray("dns", Arguments.fromList(p.doc?.dns ?: emptyList<String>()))
     putBoolean("ipv6Egress", p.doc?.ipv6Egress ?: false)
     putBoolean("hasProbe", p.doc?.probe != null)
+    putBoolean("hasStealth", p.doc?.awg != null)
+    putBoolean("selected", p.id == store.lastProfileId())
+    putString("transportMode", store.transportMode(p.id))
   }
 
   companion object {

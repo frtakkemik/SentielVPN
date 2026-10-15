@@ -17,7 +17,7 @@ git clone <this repo> sentinel && cd sentinel/server
 sudo PUBLIC_ENDPOINT=vpn.example.net ./setup-server.sh            # interface IP is public
 sudo PUBLIC_ENDPOINT=vpn.example.net PUBLIC_IPV4=203.0.113.10 ./setup-server.sh   # behind 1:1 NAT
 ```
-Optional: `WAN_IF`, `WG_PORT` (51820), `SSH_PORT` (22), `ENABLE_IPV6=auto|0|1`, `MTU` (1280).
+Optional: `WAN_IF`, `WG_PORT` (51820), `SSH_PORT` (22), `ENABLE_IPV6=auto|0|1`, `MTU` (1280), `ALT_PORTS` (default `443`, redirected to the WireGuard port), `AWG_ENABLE=1|0` and `AWG_PORT` (51821) for the AmneziaWG blocking-resistant transport. With AWG enabled the script builds pinned `amneziawg-go`/`amneziawg-tools` from source (Go toolchain checksum-verified), generates obfuscation parameters once into `/etc/sentinel/awg.env` and starts `awg-quick@awg0`.
 
 The script:
 1. writes `/etc/sentinel/server.env` (no secrets),
@@ -42,6 +42,8 @@ sudo sentinel-peer add <CLIENT_PUBLIC_KEY> pixel8-firat
 ```
 The command draws a QR code in the terminal (via `qrencode`); scan it in the app (step 3 → "QR kodu okut"), or paste the printed single-line JSON. Re-print later with `sentinel-peer show <KEY>`.
 
+When the server gains a transport (e.g. AmneziaWG enabled later), run `sentinel-peer add <KEY> <label>` again for existing devices (it also registers them on `awg0`; `show` does not), then in the app use the server card's **Güncelle** button and scan the new QR. The device key does not change.
+
 ## 4. Revoke / list
 ```bash
 sudo sentinel-peer remove <CLIENT_PUBLIC_KEY>     # immediate; handshakes stop
@@ -51,7 +53,8 @@ sudo sentinel-peer list                           # label, IP, last handshake
 ## 5. Health checks
 ```bash
 sudo wg show wg0                         # peers, endpoints (RAM only), handshakes
-systemctl status wg-quick@wg0 unbound sentinel-probe
+sudo awg show awg0                       # same for the AmneziaWG transport
+systemctl status wg-quick@wg0 awg-quick@awg0 unbound sentinel-probe
 sudo nft list ruleset | head -50
 ```
 

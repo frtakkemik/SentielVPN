@@ -20,6 +20,13 @@ WG_IF=wg0
 [[ -f $ENV_FILE ]] || die "$ENV_FILE missing; run setup-server.sh first"
 # shellcheck disable=SC1090
 . "$ENV_FILE"
+AWG_IF=awg0
+AWG_ON=0
+if [[ ${AWG_ENABLE:-0} == 1 && -f /etc/sentinel/awg.env ]]; then
+  # shellcheck disable=SC1091
+  . /etc/sentinel/awg.env
+  AWG_ON=1
+fi
 
 KEY_RE='^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$'
 LABEL_RE='^[a-z0-9-]{1,24}$'
@@ -41,9 +48,24 @@ print_json() { # key v4 v6
   # Extra ports the server redirects to WireGuard (setup-server.sh ALT_PORTS).
   local alt="" p
   for p in ${ALT_PORTS:-}; do alt+="${alt:+, }$p"; done
+  # Obfuscated transport (ADR 0004): same key, own port/subnet, public shaping parameters.
+  local awg=""
+  if [[ $AWG_ON == 1 ]]; then
+    local h=${2##*.} adns="\"10.66.67.1\""
+    [[ $ENABLE_IPV6 == 1 ]] && adns="$adns, \"fd66:66:67::1\""
+    awg=", \"awg\": {\"port\": $AWG_PORT, \"addresses\": [\"10.66.67.$h/32\", \"fd66:66:67::$(printf '%x' "$h")/128\"], \"dns\": [$adns], \"probe\": \"10.66.67.1:$PROBE_PORT\", \"jc\": $AWG_JC, \"jmin\": $AWG_JMIN, \"jmax\": $AWG_JMAX, \"s1\": $AWG_S1, \"s2\": $AWG_S2, \"s3\": $AWG_S3, \"s4\": $AWG_S4, \"h1\": \"$AWG_H1\", \"h2\": \"$AWG_H2\", \"h3\": \"$AWG_H3\", \"h4\": \"$AWG_H4\"}"
+  fi
   cat <<EOF
-{"v": 1, "endpoint": "$(endpoint)", "altPorts": [$alt], "serverPublicKey": "$(cat /etc/wireguard/$WG_IF.pub)", "clientPublicKey": "$1", "addresses": ["$2/32", "$3/128"], "ipv6Egress": $egress, "dns": [$dns], "mtu": $MTU, "persistentKeepalive": 25, "probe": "10.66.66.1:$PROBE_PORT"}
+{"v": 1, "endpoint": "$(endpoint)", "altPorts": [$alt], "serverPublicKey": "$(cat /etc/wireguard/$WG_IF.pub)", "clientPublicKey": "$1", "addresses": ["$2/32", "$3/128"], "ipv6Egress": $egress, "dns": [$dns], "mtu": $MTU, "persistentKeepalive": 25, "probe": "10.66.66.1:$PROBE_PORT"$awg}
 EOF
+}
+
+# Registers (idempotently) the same client key on the AmneziaWG interface.
+ensure_awg_peer() { # key v4
+  [[ $AWG_ON == 1 ]] || return 0
+  local h=${2##*.}
+  awg set "$AWG_IF" peer "$1" allowed-ips "10.66.67.$h/32,fd66:66:67::$(printf '%x' "$h")/128"
+  awg-quick save "$AWG_IF" 2>/dev/null
 }
 
 # The QR goes to stderr (the operator's terminal) so stdout stays pure JSON for scripts.
@@ -76,6 +98,7 @@ case "$cmd" in
     existing=$(row_for "$key")
     if [[ -n $existing ]]; then
       echo "# already registered; re-printing provisioning" >&2
+      ensure_awg_peer "$key" "$(cut -f3 <<<"$existing")"
       emit "$key" "$(cut -f3 <<<"$existing")" "$(cut -f4 <<<"$existing")"
       exit 0
     fi
@@ -90,6 +113,7 @@ case "$cmd" in
     allowed="$v4/32,$v6/128"
     wg set "$WG_IF" peer "$key" allowed-ips "$allowed"
     wg-quick save "$WG_IF"
+    ensure_awg_peer "$key" "$v4"
     printf '%s\t%s\t%s\t%s\t%s\n' "$key" "$label" "$v4" "$v6" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$DB"
     echo "# registered $label -> $v4 ${v6}" >&2
     echo "# or paste the following line into the app:" >&2
@@ -105,6 +129,7 @@ case "$cmd" in
     [[ -n $(row_for "$key") ]] || die "unknown peer"
     wg set "$WG_IF" peer "$key" remove
     wg-quick save "$WG_IF"
+    if [[ $AWG_ON == 1 ]]; then awg set "$AWG_IF" peer "$key" remove; awg-quick save "$AWG_IF" 2>/dev/null; fi
     tmp=$(mktemp); awk -F'\t' -v k="$key" 'NR==1 || $1!=k' "$DB" > "$tmp"
     install -m 0600 "$tmp" "$DB"; rm -f "$tmp"
     echo "revoked" >&2

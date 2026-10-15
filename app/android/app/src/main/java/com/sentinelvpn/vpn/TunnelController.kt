@@ -24,18 +24,21 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeoutException
 
 /**
- * Process-wide owner of the single WireGuard tunnel.
+ * Process-wide owner of the single VPN tunnel.
  *
  * - All state-changing operations run on ONE serial executor, so concurrent
  *   connect/disconnect requests cannot interleave (no double-connect races).
  * - The tunnel lives as long as the process; JS can be torn down and rebuilt
  *   and simply re-reads [status].
- * - Status is only ever derived from what the WireGuard backend actually did.
+ * - Status is only ever derived from what the backend actually did.
+ * - Transports (ADR 0004): official WireGuard on the primary and alternate ports, then
+ *   AmneziaWG (obfuscated) when the server offers it. A transport "works" when a
+ *   handshake completes; the last working one is tried first next time.
  */
 object TunnelController {
   private const val TAG = "SentinelTunnel"
   private const val TUNNEL_NAME = "sentinel"
-  /** Time to wait for a first handshake before trying the next port. */
+  /** Time to wait for a first handshake before trying the next transport. */
   private const val HANDSHAKE_WAIT_MS = 5_000L
 
   data class Status(val seq: Long, val tunnel: String, val activeProfileId: String, val errorCode: String)
@@ -53,10 +56,28 @@ object TunnelController {
     val transport: String,
   )
 
+  /** One way of reaching the server. [key] is persisted as the preferred transport. */
+  private sealed class Candidate(val port: Int) {
+    abstract val key: String
+    abstract val label: String
+
+    class Wg(port: Int) : Candidate(port) {
+      override val key get() = "wg:$port"
+      override val label get() = "WireGuard · UDP $port"
+    }
+
+    class Awg(port: Int) : Candidate(port) {
+      override val key get() = "awg:$port"
+      override val label get() = "AmneziaWG · UDP $port"
+    }
+  }
+
   private lateinit var appContext: Context
   lateinit var store: ProfileStore
     private set
   private val backend: GoBackend by lazy { GoBackend(appContext) }
+  // AmneziaWG lives in the :stealth process (two Go runtimes cannot share one process).
+  private val awg: RemoteAwgTransport by lazy { RemoteAwgTransport(appContext) { onExternalDown() } }
   private val ops: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "sentinel-tunnel-ops") }
   private val probes: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "sentinel-probe") }
   private val listeners = CopyOnWriteArraySet<(Status) -> Unit>()
@@ -65,9 +86,8 @@ object TunnelController {
   @Volatile var status = Status(0, "down", "", "")
     private set
   @Volatile private var activeProfileId: String? = null
-  @Volatile private var activeServerKey: Key? = null
-  @Volatile private var activePort: Int? = null
-  /** True while WE are taking the tunnel down, so the backend's DOWN callback is not misreported. */
+  @Volatile private var activeCandidate: Candidate? = null
+  /** True while WE are taking the WireGuard tunnel down, so its DOWN callback is not misreported. */
   @Volatile private var expectingDown = false
 
   private val tunnel = object : Tunnel {
@@ -76,16 +96,16 @@ object TunnelController {
     override fun onStateChange(newState: Tunnel.State) {
       // Called by GoBackend, including from VpnService.onDestroy when the OS revokes
       // the VPN (another VPN app, user revoked permission in settings).
-      if (newState == Tunnel.State.DOWN && !expectingDown) {
-        // Revoked by the user in system settings or taken over by another VPN app:
-        // respect that decision and do not auto-resume on the next start.
-        store.setWantConnected(false)
-        activeProfileId = null
-        activeServerKey = null
-        activePort = null
-        publish("down", "", VpnErrors.TUNNEL_STOPPED_EXTERNALLY)
-      }
+      if (newState == Tunnel.State.DOWN && !expectingDown) onExternalDown()
     }
+  }
+
+  /** Revoked by the user or taken over by another VPN app: respect it, don't auto-resume. */
+  private fun onExternalDown() {
+    store.setWantConnected(false)
+    activeProfileId = null
+    activeCandidate = null
+    publish("down", "", VpnErrors.TUNNEL_STOPPED_EXTERNALLY)
   }
 
   @Synchronized
@@ -93,11 +113,14 @@ object TunnelController {
     if (::appContext.isInitialized) return
     appContext = context.applicationContext
     store = ProfileStore(appContext)
-    // The OS can start our VpnService on its own (Always-on VPN, boot). Reconnect the last profile.
-    GoBackend.setAlwaysOnCallback {
+    // The OS can start either VpnService on its own (Always-on VPN, boot). Reconnect the last profile.
+    val alwaysOn = {
       val id = store.lastProfileId() ?: store.list().firstOrNull { it.complete }?.id
       if (id != null) connect(id) { err -> if (err != null) Log.w(TAG, "always-on start failed: ${err.code}") }
     }
+    // Only the WireGuard VpnService is registered for always-on; the AmneziaWG one has no
+    // VpnService intent filter (manifest), so the OS always starts here and we pick the transport.
+    GoBackend.setAlwaysOnCallback { alwaysOn() }
     resumeIfWanted()
   }
 
@@ -140,29 +163,18 @@ object TunnelController {
         if (VpnService.prepare(appContext) != null) throw VpnException(VpnErrors.NOT_AUTHORIZED)
 
         publish("connecting", profileId, "")
-        // Try the port that worked last time first, then the primary and alternate ports.
-        // A port "works" when a WireGuard handshake completes; on port-filtered networks the
-        // primary port gets no answer and an alternate (e.g. 443) does.
-        val candidates = portCandidates(profileId, doc)
-        var chosenPort: Int? = null
-        for ((index, port) in candidates.withIndex()) {
-          val config = buildConfig(profile.id, doc, port)
-          // Switching profiles/ports makes GoBackend bring the old tunnel down first; that DOWN is ours.
-          expectingDown = true
-          try {
-            backend.setState(tunnel, Tunnel.State.UP, config)
-          } finally {
-            expectingDown = false
-          }
-          activeServerKey = config.peers.first().publicKey
-          activePort = port
-          if (candidates.size == 1 || awaitHandshake(config.peers.first().publicKey)) {
-            chosenPort = port
+        val candidates = candidates(profileId, doc)
+        if (candidates.isEmpty()) throw VpnException(VpnErrors.INVALID_CONFIG, "no transport")
+        var chosen: Candidate? = null
+        for ((index, candidate) in candidates.withIndex()) {
+          bringUp(profileId, doc, candidate)
+          if (candidates.size == 1 || awaitHandshake(doc, candidate)) {
+            chosen = candidate
             break
           }
-          Log.i(TAG, "no handshake on port candidate ${index + 1}/${candidates.size}")
+          Log.i(TAG, "no handshake on transport candidate ${index + 1}/${candidates.size}")
         }
-        chosenPort?.let { store.setPreferredPort(profileId, it) }
+        chosen?.let { store.setPreferredTransport(profileId, it.key) }
         activeProfileId = profileId
         store.setLastProfileId(profileId)
         store.setWantConnected(true)
@@ -171,14 +183,12 @@ object TunnelController {
       } catch (e: Exception) {
         val err = toVpnException(e)
         Log.w(TAG, "connect failed: ${err.code}") // code only — never the config or exception text
-        // GoBackend restores the previous tunnel on failure; report what is actually running.
-        val stillUp = runCatching { backend.getState(tunnel) == Tunnel.State.UP }.getOrDefault(false)
+        val stillUp = isAnyUp()
         if (stillUp && activeProfileId != null) {
           publish("up", activeProfileId!!, err.code)
         } else {
           activeProfileId = null
-          activeServerKey = null
-          activePort = null
+          activeCandidate = null
           publish("down", "", err.code)
         }
         done(err)
@@ -192,21 +202,15 @@ object TunnelController {
       store.setWantConnected(false)
       try {
         publish("disconnecting", activeProfileId ?: "", "")
-        expectingDown = true
-        try {
-          backend.setState(tunnel, Tunnel.State.DOWN, null)
-        } finally {
-          expectingDown = false
-        }
+        downAll()
         activeProfileId = null
-        activeServerKey = null
-        activePort = null
+        activeCandidate = null
         publish("down", "", "")
         done(null)
       } catch (e: Exception) {
         val err = toVpnException(e)
         Log.w(TAG, "disconnect failed: ${err.code}")
-        val stillUp = runCatching { backend.getState(tunnel) == Tunnel.State.UP }.getOrDefault(false)
+        val stillUp = isAnyUp()
         publish(if (stillUp) "up" else "down", if (stillUp) activeProfileId ?: "" else "", err.code)
         done(err)
       }
@@ -216,28 +220,24 @@ object TunnelController {
   fun diagnostics(done: (Diagnostics) -> Unit) {
     ops.execute {
       val st = status
-      var handshake = 0L
-      var rx = 0L
-      var tx = 0L
-      val serverKey = activeServerKey
-      if (st.tunnel == "up" && serverKey != null) {
-        runCatching { backend.getStatistics(tunnel).peer(serverKey) }.getOrNull()?.let {
-          handshake = it.latestHandshakeEpochMillis
-          rx = it.rxBytes
-          tx = it.txBytes
-        }
-      }
+      val candidate = activeCandidate
+      val doc = activeProfileId?.let { store.get(it)?.doc }
+      var stats: Triple<Long, Long, Long>? = null
+      if (st.tunnel == "up" && candidate != null && doc != null) stats = statsFor(doc, candidate)
+      val awgActive = candidate is Candidate.Awg
       done(
         Diagnostics(
           tunnel = st.tunnel,
           activeProfileId = st.activeProfileId,
-          lastHandshakeEpochMs = handshake,
-          rxBytes = rx,
-          txBytes = tx,
-          alwaysOn = osFlag { backend.isAlwaysOn },
-          lockdown = osFlag { backend.isLockdownEnabled },
-          backendVersion = runCatching { backend.version }.getOrDefault(""),
-          transport = if (st.tunnel == "up") activePort?.let { "WireGuard · UDP $it" } ?: "WireGuard" else "",
+          lastHandshakeEpochMs = stats?.first ?: 0L,
+          rxBytes = stats?.second ?: 0L,
+          txBytes = stats?.third ?: 0L,
+          // Always-on/lockdown flags come from whichever VpnService is running; the
+          // WireGuard one reports "unknown" while AmneziaWG carries the tunnel.
+          alwaysOn = if (awgActive) "unknown" else osFlag { backend.isAlwaysOn },
+          lockdown = if (awgActive) "unknown" else osFlag { backend.isLockdownEnabled },
+          backendVersion = if (awgActive) awg.version() else runCatching { backend.version }.getOrDefault(""),
+          transport = if (st.tunnel == "up") candidate?.label ?: "WireGuard" else "",
         ),
       )
     }
@@ -247,13 +247,95 @@ object TunnelController {
     probes.execute {
       val id = activeProfileId
       val doc = id?.let { store.get(it)?.doc }
+      val candidate = activeCandidate
+      // Each transport has its own tunnel subnet and probe address.
+      val (probeTarget, expectedIp) = when {
+        doc == null -> null to ""
+        candidate is Candidate.Awg && doc.awg != null -> doc.awg.probe to doc.awg.ipv4Address
+        else -> doc.probe to doc.ipv4Address
+      }
       val result = when {
         status.tunnel != "up" || doc == null -> TunnelProbe.Result(false, VpnErrors.PROBE_UNREACHABLE)
-        doc.probe == null -> TunnelProbe.Result(false, VpnErrors.PROBE_NOT_CONFIGURED)
-        else -> TunnelProbe.run(doc.probe, doc.ipv4Address)
+        probeTarget == null -> TunnelProbe.Result(false, VpnErrors.PROBE_NOT_CONFIGURED)
+        else -> TunnelProbe.run(probeTarget, expectedIp)
       }
       done(result)
     }
+  }
+
+  /** "auto" or "stealth" — see ProfileStore.transportMode. */
+  fun setTransportMode(profileId: String, mode: String) = store.setTransportMode(profileId, mode)
+
+  // ---------------- transports ----------------
+
+  private fun candidates(profileId: String, doc: Provisioning.Doc): List<Candidate> {
+    val wg = (listOf(doc.endpoint.port) + doc.altPorts).distinct().map { Candidate.Wg(it) }
+    val obfuscated = listOfNotNull(doc.awg?.let { Candidate.Awg(it.port) })
+    val all = if (store.transportMode(profileId) == "stealth" && obfuscated.isNotEmpty()) obfuscated else wg + obfuscated
+    val preferred = store.preferredTransport(profileId)?.let { key -> all.firstOrNull { it.key == key } }
+    return if (preferred == null) all else listOf(preferred) + all.filter { it.key != preferred.key }
+  }
+
+  /** Brings up [candidate], tearing down whichever other transport is running first. */
+  private fun bringUp(profileId: String, doc: Provisioning.Doc, candidate: Candidate) {
+    when (candidate) {
+      is Candidate.Wg -> {
+        if (awg.isUp) awg.down()
+        val config = buildConfig(profileId, doc, candidate.port)
+        // Switching ports makes GoBackend bring the old tunnel down first; that DOWN is ours.
+        expectingDown = true
+        try {
+          backend.setState(tunnel, Tunnel.State.UP, config)
+        } finally {
+          expectingDown = false
+        }
+      }
+      is Candidate.Awg -> {
+        wgDown()
+        val keyBytes = store.privateKeyBytes(profileId)
+        try {
+          awg.up(keyBytes, AwgTransport.Params.of(doc, doc.awg ?: throw VpnException(VpnErrors.INVALID_CONFIG)))
+        } finally {
+          keyBytes.fill(0)
+        }
+      }
+    }
+    activeCandidate = candidate
+  }
+
+  private fun wgDown() {
+    expectingDown = true
+    try {
+      backend.setState(tunnel, Tunnel.State.DOWN, null)
+    } finally {
+      expectingDown = false
+    }
+  }
+
+  private fun downAll() {
+    wgDown()
+    awg.down()
+  }
+
+  private fun isAnyUp(): Boolean =
+    runCatching { backend.getState(tunnel) == Tunnel.State.UP }.getOrDefault(false) || awg.isUp
+
+  private fun statsFor(doc: Provisioning.Doc, candidate: Candidate): Triple<Long, Long, Long>? = when (candidate) {
+    is Candidate.Wg -> runCatching {
+      backend.getStatistics(tunnel).peer(Key.fromBase64(doc.serverPublicKey))
+        ?.let { Triple(it.latestHandshakeEpochMillis, it.rxBytes, it.txBytes) }
+    }.getOrNull()
+    is Candidate.Awg -> awg.stats(doc.serverPublicKey)
+  }
+
+  /** Polls the active transport until a handshake completes or the wait expires. */
+  private fun awaitHandshake(doc: Provisioning.Doc, candidate: Candidate): Boolean {
+    val deadline = System.currentTimeMillis() + HANDSHAKE_WAIT_MS
+    while (System.currentTimeMillis() < deadline) {
+      if ((statsFor(doc, candidate)?.first ?: 0L) > 0L) return true
+      Thread.sleep(250)
+    }
+    return false
   }
 
   /** VpnService.isAlwaysOn/isLockdownEnabled exist from API 29; the service must be running. */
@@ -266,23 +348,6 @@ object TunnelController {
     } catch (e: Exception) {
       "unknown"
     }
-  }
-
-  private fun portCandidates(profileId: String, doc: Provisioning.Doc): List<Int> {
-    val all = (listOf(doc.endpoint.port) + doc.altPorts).distinct()
-    val preferred = store.preferredPort(profileId)?.takeIf { it in all }
-    return if (preferred == null) all else listOf(preferred) + (all - preferred)
-  }
-
-  /** Polls the backend until a handshake with [serverKey] completes or the wait expires. */
-  private fun awaitHandshake(serverKey: Key): Boolean {
-    val deadline = System.currentTimeMillis() + HANDSHAKE_WAIT_MS
-    while (System.currentTimeMillis() < deadline) {
-      val hs = runCatching { backend.getStatistics(tunnel).peer(serverKey)?.latestHandshakeEpochMillis }.getOrNull() ?: 0L
-      if (hs > 0L) return true
-      Thread.sleep(250)
-    }
-    return false
   }
 
   private fun buildConfig(profileId: String, doc: Provisioning.Doc, port: Int): Config {

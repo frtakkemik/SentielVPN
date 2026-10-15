@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only for scanning provisioning QR codes; requested at the moment of scanning. -->
@@ -33,5 +34,21 @@
         android:exported="false"
         android:screenOrientation="portrait"
         android:theme="@style/AppTheme" />
+
+      <!-- AmneziaWG (blocking-resistant transport) runs in its own process: its Go runtime
+           cannot coexist with the official WireGuard one (docs/adr/0004). -->
+      <service
+        android:name=".vpn.StealthService"
+        android:process=":stealth"
+        android:exported="false" />
+      <!-- Replaces the library's declaration: same process as StealthService, and no
+           android.net.VpnService intent filter, so Always-on VPN always targets the
+           WireGuard service in the main process, which then chooses the transport. -->
+      <service
+        android:name="org.amnezia.awg.backend.GoBackend$VpnService"
+        android:process=":stealth"
+        android:exported="false"
+        android:permission="android.permission.BIND_VPN_SERVICE"
+        tools:node="replace" />
     </application>
 </manifest>

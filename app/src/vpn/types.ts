@@ -50,7 +50,12 @@ export interface Profile {
   dns: string[];
   ipv6Egress: boolean;
   hasProbe: boolean;
+  hasStealth: boolean;
+  selected: boolean;
+  transportMode: TransportMode;
 }
+
+export type TransportMode = 'auto' | 'stealth';
 
 export type OsToggle = 'on' | 'off' | 'unknown';
 

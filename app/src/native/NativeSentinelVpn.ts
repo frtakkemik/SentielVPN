@@ -38,6 +38,12 @@ export type NativeProfile = {
   ipv6Egress: boolean;
   /** true when the server advertised an in-tunnel verification probe. */
   hasProbe: boolean;
+  /** true when the server offers the blocking-resistant (AmneziaWG) transport on this platform. */
+  hasStealth: boolean;
+  /** The profile the user last chose (persisted natively; also used by always-on/auto-resume). */
+  selected: boolean;
+  /** 'auto' (WireGuard first, obfuscated fallback) | 'stealth' (obfuscated only). */
+  transportMode: string;
 };
 
 export type NativeDiagnostics = {
@@ -98,6 +104,8 @@ export interface Spec extends TurboModule {
   /** Imports server provisioning JSON (contains no secrets) into a draft. */
   completeProfile(id: string, provisioningJson: string): Promise<NativeProfile>;
   deleteProfile(id: string): Promise<void>;
+  /** Persists the user's server choice; only complete profiles can be selected. */
+  selectProfile(id: string): Promise<void>;
 
   /** Resolves true when the OS VPN permission is (or becomes) granted. */
   requestPermission(): Promise<boolean>;
@@ -118,6 +126,7 @@ export interface Spec extends TurboModule {
   scanQrCode(): Promise<string>;
 
   getNetworkReport(): Promise<NativeNetworkReport>;
+  setTransportMode(profileId: string, mode: string): Promise<void>;
 
   getPrivacyAccepted(): Promise<boolean>;
   setPrivacyAccepted(accepted: boolean): Promise<void>;
