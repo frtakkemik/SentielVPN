@@ -34,6 +34,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Sunucu bilgisini içeren QR kodu okutmak için. Görüntü kaydedilmez.</string>
 	<key>SentinelKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)com.sentinelvpn.shared</string>
 	<key>UILaunchStoryboardName</key>

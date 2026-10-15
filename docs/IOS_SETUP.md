@@ -7,6 +7,7 @@ Sources:
 |---|---|
 | `app/ios/SentinelVPN/SentinelVpnModule.{h,mm}` | SentinelVPN (app) |
 | `app/ios/SentinelVPN/SentinelVpnManager.swift` | SentinelVPN |
+| `app/ios/SentinelVPN/QrScannerViewController.swift` (AVFoundation QR scanner; Info.plist has NSCameraUsageDescription) | SentinelVPN |
 | `app/ios/SentinelVPN/SentinelVPN.entitlements` | SentinelVPN |
 | `app/ios/Shared/TunnelDoc.swift`, `app/ios/Shared/SharedKeychain.swift` | **both** SentinelVPN and SentinelTunnel |
 | `app/ios/SentinelTunnel/PacketTunnelProvider.swift`, `Info.plist`, `SentinelTunnel.entitlements` | SentinelTunnel (extension) |

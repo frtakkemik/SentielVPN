@@ -23,6 +23,7 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
   NativeSentinelVpnSpec(ctx), ActivityEventListener {
 
   private var pendingPermission: Promise? = null
+  private var pendingScan: Promise? = null
   private val statusListener: (TunnelController.Status) -> Unit = { emitOnStatusChanged(statusMap(it)) }
 
   init {
@@ -36,6 +37,8 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
     ctx.removeActivityEventListener(this)
     pendingPermission?.reject(VpnErrors.PERMISSION_DENIED, "module invalidated")
     pendingPermission = null
+    pendingScan?.reject(VpnErrors.SCAN_CANCELLED, VpnErrors.SCAN_CANCELLED)
+    pendingScan = null
     super.invalidate()
   }
 
@@ -88,7 +91,36 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
     }
   }
 
+  override fun scanQrCode(promise: Promise) {
+    val activity = ctx.currentActivity
+    if (activity == null || pendingScan != null) {
+      promise.reject(VpnErrors.CAMERA_UNAVAILABLE, VpnErrors.CAMERA_UNAVAILABLE)
+      return
+    }
+    pendingScan = promise
+    try {
+      activity.startActivityForResult(Intent(activity, QrScanActivity::class.java), REQUEST_QR_SCAN)
+    } catch (e: Exception) {
+      pendingScan = null
+      promise.reject(VpnErrors.CAMERA_UNAVAILABLE, VpnErrors.CAMERA_UNAVAILABLE)
+    }
+  }
+
   override fun onActivityResult(activity: Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+    if (requestCode == REQUEST_QR_SCAN) {
+      val p = pendingScan ?: return
+      pendingScan = null
+      val text = data?.getStringExtra(QrScanActivity.EXTRA_TEXT)
+      when {
+        resultCode == Activity.RESULT_OK && text != null -> p.resolve(text)
+        resultCode == QrScanActivity.RESULT_PERMISSION_DENIED ->
+          p.reject(VpnErrors.CAMERA_PERMISSION_DENIED, VpnErrors.CAMERA_PERMISSION_DENIED)
+        resultCode == QrScanActivity.RESULT_CAMERA_UNAVAILABLE ->
+          p.reject(VpnErrors.CAMERA_UNAVAILABLE, VpnErrors.CAMERA_UNAVAILABLE)
+        else -> p.reject(VpnErrors.SCAN_CANCELLED, VpnErrors.SCAN_CANCELLED)
+      }
+      return
+    }
     if (requestCode != REQUEST_VPN_PERMISSION) return
     val p = pendingPermission ?: return
     pendingPermission = null
@@ -196,5 +228,6 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
   companion object {
     const val NAME = NativeSentinelVpnSpec.NAME
     private const val REQUEST_VPN_PERMISSION = 0x5e17
+    private const val REQUEST_QR_SCAN = 0x5e18
   }
 }

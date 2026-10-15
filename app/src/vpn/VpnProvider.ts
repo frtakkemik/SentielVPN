@@ -30,6 +30,7 @@ export interface VpnProvider {
   runTunnelProbe(): Promise<ProbeResult>;
   openSystemVpnSettings(): void;
   copyPublicKey(profileId: string): Promise<void>;
+  scanQrCode(): Promise<string>;
   getPrivacyAccepted(): Promise<boolean>;
   setPrivacyAccepted(accepted: boolean): Promise<void>;
 }
@@ -109,6 +110,16 @@ export class NativeVpnProvider implements VpnProvider {
     return call(() => this.native.copyPublicKey(profileId));
   }
 
+  scanQrCode() {
+    return call(async () => {
+      const text = await this.native.scanQrCode();
+      if (typeof text !== 'string') {
+        throw new VpnError('UNKNOWN', 'scanner returned a non-string');
+      }
+      return text;
+    });
+  }
+
   getPrivacyAccepted() {
     return call(() => this.native.getPrivacyAccepted());
   }
@@ -167,6 +178,9 @@ export class UnavailableVpnProvider implements VpnProvider {
   }
   openSystemVpnSettings() {}
   copyPublicKey() {
+    return this.fail();
+  }
+  scanQrCode() {
     return this.fail();
   }
   getPrivacyAccepted() {

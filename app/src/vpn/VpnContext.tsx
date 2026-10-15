@@ -53,6 +53,7 @@ export interface VpnContextValue {
   deleteProfile(id: string): Promise<void>;
   openSystemVpnSettings(): void;
   copyPublicKey(profileId: string): Promise<void>;
+  scanQrCode(): Promise<string>;
 }
 
 const VpnContext = createContext<VpnContextValue | null>(null);
@@ -311,6 +312,7 @@ export function VpnProviderRoot({
       deleteProfile,
       openSystemVpnSettings: () => provider.openSystemVpnSettings(),
       copyPublicKey: (id: string) => provider.copyPublicKey(id),
+      scanQrCode: () => provider.scanQrCode(),
     }),
     [
       provider,

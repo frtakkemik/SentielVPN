@@ -124,6 +124,12 @@ dependencies {
     // Official WireGuard userspace tunnel (Apache-2.0). Pinned; see THIRD_PARTY_NOTICES.md.
     implementation("com.wireguard.android:tunnel:1.0.20260102")
 
+    // QR scanning without Google Play services (Apache-2.0). Pinned; see THIRD_PARTY_NOTICES.md.
+    implementation("androidx.camera:camera-camera2:1.6.2")
+    implementation("androidx.camera:camera-lifecycle:1.6.2")
+    implementation("androidx.camera:camera-view:1.6.2")
+    implementation("com.google.zxing:core:3.5.4")
+
     testImplementation("junit:junit:4.13.2")
     // Real org.json for JVM unit tests (the Android stub throws "not mocked").
     testImplementation("org.json:json:20251224")

@@ -92,6 +92,13 @@ export interface Spec extends TurboModule {
   /** Copies a profile's PUBLIC key; native looks it up so JS cannot misuse this as a generic clipboard writer. */
   copyPublicKey(profileId: string): Promise<void>;
 
+  /**
+   * Opens the native camera scanner and resolves with the decoded QR text.
+   * Used for provisioning documents, which contain only public data. Rejects with
+   * SCAN_CANCELLED / CAMERA_PERMISSION_DENIED / CAMERA_UNAVAILABLE.
+   */
+  scanQrCode(): Promise<string>;
+
   getPrivacyAccepted(): Promise<boolean>;
   setPrivacyAccepted(accepted: boolean): Promise<void>;
 }

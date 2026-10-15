@@ -2,7 +2,7 @@
 # Sentinel VPN — peer management (installed as /usr/local/sbin/sentinel-peer).
 #
 #   sentinel-peer add <CLIENT_PUBLIC_KEY> [label]   register a device, print its provisioning JSON
-#   sentinel-peer show <CLIENT_PUBLIC_KEY>          re-print provisioning JSON for a device
+#   sentinel-peer show <CLIENT_PUBLIC_KEY>          re-print provisioning JSON (+ QR) for a device
 #   sentinel-peer remove <CLIENT_PUBLIC_KEY>        revoke a device immediately
 #   sentinel-peer list                              list devices and last handshake
 #
@@ -43,6 +43,22 @@ print_json() { # key v4 v6
 EOF
 }
 
+# The QR goes to stderr (the operator's terminal) so stdout stays pure JSON for scripts.
+# It encodes exactly the same public provisioning document.
+print_qr() {
+  if command -v qrencode >/dev/null && [[ -t 2 ]]; then
+    echo "# scan this QR in the app (Sunucular > profile > step 3):" >&2
+    qrencode -t ansiutf8 -m 2 -l M "$1" >&2
+  fi
+}
+
+emit() { # key v4 v6
+  local json
+  json=$(print_json "$1" "$2" "$3")
+  print_qr "$json"
+  echo "$json"
+}
+
 row_for() { awk -F'\t' -v k="$1" 'NR>1 && $1==k' "$DB"; }
 
 cmd=${1:-}
@@ -57,7 +73,7 @@ case "$cmd" in
     existing=$(row_for "$key")
     if [[ -n $existing ]]; then
       echo "# already registered; re-printing provisioning" >&2
-      print_json "$key" "$(cut -f3 <<<"$existing")" "$(cut -f4 <<<"$existing")"
+      emit "$key" "$(cut -f3 <<<"$existing")" "$(cut -f4 <<<"$existing")"
       exit 0
     fi
     used=$(awk -F'\t' 'NR>1 {split($3,a,"."); print a[4]}' "$DB")
@@ -73,13 +89,13 @@ case "$cmd" in
     wg-quick save "$WG_IF"
     printf '%s\t%s\t%s\t%s\t%s\n' "$key" "$label" "$v4" "$v6" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$DB"
     echo "# registered $label -> $v4 ${v6}" >&2
-    echo "# paste the following line into the app (Sunucular > profile > step 3):" >&2
-    print_json "$key" "$v4" "$v6"
+    echo "# or paste the following line into the app:" >&2
+    emit "$key" "$v4" "$v6"
     ;;
   show)
     key=${2:-}; valid_key "$key"
     existing=$(row_for "$key"); [[ -n $existing ]] || die "unknown peer"
-    print_json "$key" "$(cut -f3 <<<"$existing")" "$(cut -f4 <<<"$existing")"
+    emit "$key" "$(cut -f3 <<<"$existing")" "$(cut -f4 <<<"$existing")"
     ;;
   remove)
     key=${2:-}; valid_key "$key"

@@ -106,8 +106,9 @@ function SetupFlow({ draft, onDone }: { draft: Profile; onDone: () => void }) {
     }
   };
 
-  const save = async () => {
-    const check = validateProvisioning(text.trim(), draft.publicKey);
+  const save = async (input: string = text) => {
+    const doc = input.trim();
+    const check = validateProvisioning(doc, draft.publicKey);
     if (!check.ok) {
       setIssue(strings.provisioningIssues[check.issue]);
       return;
@@ -115,12 +116,26 @@ function SetupFlow({ draft, onDone }: { draft: Profile; onDone: () => void }) {
     setSaving(true);
     setIssue(null);
     try {
-      await vpn.completeProfile(draft.id, text.trim());
+      await vpn.completeProfile(draft.id, doc);
       onDone();
     } catch (e) {
       setIssue(strings.errors[toVpnError(e).code]);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const scan = async () => {
+    setIssue(null);
+    try {
+      const scanned = await vpn.scanQrCode();
+      setText(scanned);
+      await save(scanned);
+    } catch (e) {
+      const code = toVpnError(e).code;
+      if (code !== 'SCAN_CANCELLED') {
+        setIssue(strings.errors[code]);
+      }
     }
   };
 
@@ -145,6 +160,9 @@ function SetupFlow({ draft, onDone }: { draft: Profile; onDone: () => void }) {
         </Text>
       </Step>
       <Step n={3} title={t.step3Title}>
+        <Text style={styles.stepText}>{t.step3Body}</Text>
+        <Button label={strings.actions.scanQr} icon="qr" onPress={scan} busy={saving} />
+        <Text style={styles.orPaste}>{t.orPaste}</Text>
         <TextInput
           style={styles.input}
           multiline
@@ -163,7 +181,8 @@ function SetupFlow({ draft, onDone }: { draft: Profile; onDone: () => void }) {
         <Button
           label={strings.actions.importProvisioning}
           icon="check"
-          onPress={save}
+          kind="secondary"
+          onPress={() => save()}
           busy={saving}
           disabled={text.trim().length === 0}
         />
@@ -337,6 +356,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   label: { color: colors.textMuted, fontSize: font.small, fontWeight: '600' },
+  orPaste: { color: colors.textSubtle, fontSize: font.caption, textAlign: 'center' },
   nameInput: {
     minHeight: minTouch,
     color: colors.text,

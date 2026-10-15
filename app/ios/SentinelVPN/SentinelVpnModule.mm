@@ -111,6 +111,11 @@ static void (^Settle(RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock rejec
   [SentinelVpnManager.shared copyPublicKey:profileId done:Settle(resolve, reject)];
 }
 
+- (void)scanQrCode:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
+{
+  [SentinelVpnManager.shared scanQr:Settle(resolve, reject)];
+}
+
 - (void)getPrivacyAccepted:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   resolve(@([SentinelVpnManager.shared privacyAccepted]));

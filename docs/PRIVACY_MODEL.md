@@ -3,6 +3,9 @@
 ## What the app collects
 Nothing is sent to us. No analytics, advertising, attribution or crash-reporting SDKs. The app talks only to (a) the WireGuard server configured by the user and (b) the in-tunnel probe on that server.
 
+## Camera
+The camera permission is requested only when the user taps "QR kodu okut". Frames are analysed in memory (CameraX + ZXing on Android, AVFoundation on iOS) and never stored or sent anywhere; only the decoded text (public provisioning data) is used.
+
 ## What is stored on the device
 | Data | Where | Backup |
 |---|---|---|

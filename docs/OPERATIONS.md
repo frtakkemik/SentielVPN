@@ -40,7 +40,7 @@ In the app: Sunucular → name → Devam → copy the public key. On the server:
 ```bash
 sudo sentinel-peer add <CLIENT_PUBLIC_KEY> pixel8-firat
 ```
-Paste the printed single-line JSON into the app (step 3). Re-print later with `sentinel-peer show <KEY>`.
+The command draws a QR code in the terminal (via `qrencode`); scan it in the app (step 3 → "QR kodu okut"), or paste the printed single-line JSON. Re-print later with `sentinel-peer show <KEY>`.
 
 ## 4. Revoke / list
 ```bash

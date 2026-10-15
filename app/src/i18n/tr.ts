@@ -56,6 +56,7 @@ export const tr = {
     openVpnSettings: 'Sistem VPN ayarlarını aç',
     addServer: 'Sunucu ekle',
     importProvisioning: 'Sunucu bilgisini içe aktar',
+    scanQr: 'QR kodu okut',
   },
   errors: {
     PERMISSION_DENIED: 'VPN izni verilmedi. Bağlanmak için sistem iznini onaylaman gerekiyor.',
@@ -78,6 +79,10 @@ export const tr = {
       'Doğrulama yanıtı beklenen tünel adresiyle eşleşmedi. Bağlantıyı güvenilir sayma.',
     PROBE_NOT_CONFIGURED: 'Bu sunucu tünel içi doğrulama noktası sunmuyor.',
     NATIVE_UNAVAILABLE: 'Bu platformda VPN bileşeni bulunamadı (desteklenmeyen platform veya hatalı derleme).',
+    SCAN_CANCELLED: 'QR taraması iptal edildi.',
+    CAMERA_PERMISSION_DENIED:
+      'Kamera izni verilmedi. QR okutmak için izin ver veya bilgiyi elle yapıştır.',
+    CAMERA_UNAVAILABLE: 'Kamera açılamadı. Bilgiyi elle yapıştırabilirsin.',
     UNKNOWN: 'Beklenmeyen bir hata oluştu.',
   } satisfies Record<VpnErrorCode, string>,
   provisioningIssues: {
@@ -134,7 +139,9 @@ export const tr = {
     step1Body:
       'Özel anahtar bu cihazda üretildi ve cihazdan hiç çıkmaz. Aşağıdaki AÇIK anahtarı sunucu yöneticisine ver:',
     step2Title: '2. Sunucuda komutu çalıştır',
-    step3Title: '3. Sunucunun verdiği bilgiyi yapıştır',
+    step3Title: '3. Sunucunun gösterdiği QR kodu okut',
+    step3Body: 'Sunucudaki komut bir QR kod gösterir. Okutamazsan alttaki metni yapıştırabilirsin.',
+    orPaste: 'veya metni yapıştır',
     pastePlaceholder: '{"v":1,"endpoint":"…"}',
     ipv6Yes: 'IPv6 tünelden internete çıkıyor',
     ipv6No: 'IPv6 tünele alınıp engelleniyor (sunucuda IPv6 çıkışı yok)',

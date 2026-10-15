@@ -28,6 +28,9 @@ export type VpnErrorCode =
   | 'PROBE_MISMATCH'
   | 'PROBE_NOT_CONFIGURED'
   | 'NATIVE_UNAVAILABLE'
+  | 'SCAN_CANCELLED'
+  | 'CAMERA_PERMISSION_DENIED'
+  | 'CAMERA_UNAVAILABLE'
   | 'UNKNOWN';
 
 export interface TunnelStatus {

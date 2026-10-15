@@ -137,7 +137,7 @@ fi
 info "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-PKGS=(wireguard-tools nftables unbound python3)
+PKGS=(wireguard-tools nftables unbound python3 qrencode)
 # unattended-upgrades is configured for Ubuntu/Debian origins; derivatives use their own updater.
 [[ ${ID} == ubuntu || ${ID} == debian ]] && PKGS+=(unattended-upgrades)
 apt-get install -y -qq "${PKGS[@]}" >/dev/null

@@ -26,7 +26,8 @@ export type IconName =
   | 'plus'
   | 'info'
   | 'eyeOff'
-  | 'key';
+  | 'key'
+  | 'qr';
 
 export function Icon({
   name,
@@ -152,6 +153,14 @@ export function Icon({
         <>
           <Circle cx="8" cy="15" r="4" {...p} />
           <Path d="M11 12l8.5-8.5M16.5 6.5l2 2M14 9l2 2" {...p} />
+        </>
+      ) : null}
+      {name === 'qr' ? (
+        <>
+          <Rect x="4" y="4" width="6" height="6" rx="1" {...p} />
+          <Rect x="14" y="4" width="6" height="6" rx="1" {...p} />
+          <Rect x="4" y="14" width="6" height="6" rx="1" {...p} />
+          <Path d="M14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2" {...p} />
         </>
       ) : null}
     </Svg>

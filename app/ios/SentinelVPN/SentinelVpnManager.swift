@@ -128,6 +128,25 @@ public final class SentinelVpnManager: NSObject {
     }
   }
 
+  /// Presents the AVFoundation scanner over the current React Native view controller.
+  @objc public func scanQr(_ done: @escaping Done) {
+    DispatchQueue.main.async {
+      guard var top = UIApplication.shared.connectedScenes
+        .compactMap({ ($0 as? UIWindowScene)?.keyWindow?.rootViewController }).first
+      else { return done(nil, "CAMERA_UNAVAILABLE") }
+      while let presented = top.presentedViewController { top = presented }
+      let scanner = QrScannerViewController { outcome in
+        switch outcome {
+        case .text(let text): done(text, nil)
+        case .cancelled: done(nil, "SCAN_CANCELLED")
+        case .permissionDenied: done(nil, "CAMERA_PERMISSION_DENIED")
+        case .unavailable: done(nil, "CAMERA_UNAVAILABLE")
+        }
+      }
+      top.present(scanner, animated: true)
+    }
+  }
+
   @objc public func privacyAccepted() -> Bool { defaults.bool(forKey: Self.privacyKey) }
   @objc public func setPrivacyAccepted(_ v: Bool) { defaults.set(v, forKey: Self.privacyKey) }
 
