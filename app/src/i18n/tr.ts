@@ -1,4 +1,5 @@
 import type { ProvisioningIssue } from '../vpn/provisioning';
+import type { DoctorCheckId, DoctorFix } from '../vpn/doctor';
 import type { VpnErrorCode, VpnPhase } from '../vpn/types';
 
 /**
@@ -45,6 +46,7 @@ export const tr = {
     connect: 'Bağlan',
     disconnect: 'Bağlantıyı Kes',
     cancel: 'Vazgeç',
+    close: 'Kapat',
     retry: 'Tekrar dene',
     copy: 'Kopyala',
     copied: 'Kopyalandı',
@@ -223,6 +225,81 @@ export const tr = {
         body: 'Ana sayfadaki “Bağlantıyı Kes” düğmesiyle veya sistemin VPN ayarlarından istediğin an kapatabilirsin.',
       },
     ],
+  },
+  doctor: {
+    title: 'Bağlantı Doktoru',
+    subtitle: 'Sorunu adım adım bulur, ne yapman gerektiğini söyler',
+    entry: 'Sorun mu var? Bağlantı Doktoru',
+    run: 'Teşhisi başlat',
+    rerun: 'Tekrar incele',
+    intro:
+      'Doktor yalnızca telefonun ve tünelin gerçekten ölçebildiği şeylere bakar. Ölçemediğini "kontrol edilmedi" olarak gösterir.',
+    allGoodTitle: 'Her şey yolunda',
+    allGoodBody: 'Ölçülebilen her kontrol geçti.',
+    problemTitle: 'Bulunan sorun',
+    checksTitle: 'Kontroller',
+    notChecked: 'Kontrol edilmedi',
+    checkTitles: {
+      profile: 'Sunucu profili',
+      network: 'İnternet bağlantısı',
+      captivePortal: 'Wi-Fi giriş sayfası',
+      otherVpn: 'Başka VPN uygulaması',
+      permission: 'VPN izni',
+      tunnel: 'Tünel',
+      handshake: 'Sunucu yanıtı (el sıkışma)',
+      probe: 'Tünel içi doğrulama',
+    } satisfies Record<DoctorCheckId, string>,
+    reasons: {
+      profile: { ok: 'Bir sunucu profili hazır.', missing: 'Hazır bir sunucu profili yok. Önce sunucu ekle.' },
+      network: {
+        wifi: 'Wi-Fi bağlı ve internete erişiyor.',
+        cellular: 'Mobil veri bağlı ve internete erişiyor.',
+        ethernet: 'Ağ bağlı ve internete erişiyor.',
+        other: 'Ağ bağlı ve internete erişiyor.',
+        offline: 'Telefon hiçbir ağa bağlı değil. Wi-Fi veya mobil veriyi aç.',
+        notValidated: 'Ağ var ama sistem internete erişildiğini doğrulayamadı. Modemi veya mobil veriyi kontrol et.',
+        unknown: 'Ağ durumu okunamadı.',
+      },
+      captivePortal: {
+        present:
+          'Bu Wi-Fi bir giriş sayfası istiyor (otel, kafe, havalimanı). Bildirimdeki "Ağda oturum aç" uyarısına dokunup giriş yap, sonra tekrar bağlan.',
+        none: 'Giriş sayfası (captive portal) yok.',
+      },
+      otherVpn: {
+        active:
+          'Başka bir VPN uygulaması etkin. Aynı anda yalnızca bir VPN çalışabilir: onu kapat veya sistem ayarlarında Sentinel’i seç.',
+        none: 'Başka bir VPN uygulaması etkin değil.',
+      },
+      permission: {
+        granted: 'VPN izni verilmiş.',
+        missing: 'VPN izni yok. Bağlan’a dokununca sistem izin isteyecek.',
+        unknown: 'İzin durumu okunamadı.',
+      },
+      tunnel: { up: 'Tünel açık.', connecting: 'Tünel kuruluyor.', down: 'Tünel kapalı.' },
+      handshake: {
+        fresh: 'Sunucuyla güncel el sıkışma var.',
+        waiting: 'Sunucunun yanıtı bekleniyor.',
+        never:
+          'Sunucu hiç yanıt vermedi. Bu ağ VPN trafiğini (UDP) engelliyor olabilir ya da sunucu kapalı. Başka bir ağda (ör. mobil veri) dene.',
+        stale: 'Son el sıkışma 3 dakikadan eski: ağ değişti veya sunucuya ulaşılamıyor.',
+        tunnelDown: 'Tünel kapalı olduğu için kontrol edilmedi.',
+      },
+      probe: {
+        ok: 'Sunucu, trafiğinin tünelden geldiğini doğruladı.',
+        unreachable: 'Tünel içi doğrulama noktasına ulaşılamadı; sunucuya giden yol kesik olabilir.',
+        mismatch: 'Doğrulama yanıtı beklenen adresle eşleşmedi. Bağlantıyı güvenilir sayma.',
+        notOffered: 'Bu sunucu doğrulama noktası sunmuyor.',
+        notRun: 'Doğrulama henüz çalışmadı.',
+        tunnelDown: 'Tünel kapalı olduğu için kontrol edilmedi.',
+      },
+    } as Record<DoctorCheckId, Record<string, string>>,
+    fixes: {
+      addServer: 'Sunucu ekle',
+      connect: 'Bağlan',
+      reconnect: 'Yeniden bağlan',
+      openVpnSettings: 'Sistem VPN ayarlarını aç',
+      loginToWifi: '',
+    } satisfies Record<DoctorFix, string>,
   },
   units: {
     bytes: (n: number) => {

@@ -66,6 +66,15 @@ export interface Diagnostics {
   platform: 'android' | 'ios';
 }
 
+export interface NetworkReport {
+  hasNetwork: boolean;
+  validated: boolean;
+  captivePortal: boolean;
+  transport: 'wifi' | 'cellular' | 'ethernet' | 'other' | 'none';
+  otherVpn: 'yes' | 'no' | 'unknown';
+  vpnPermission: boolean;
+}
+
 export interface ProbeResult {
   ok: boolean;
   errorCode: VpnErrorCode | null;

@@ -128,6 +128,27 @@ public final class SentinelVpnManager: NSObject {
     }
   }
 
+  /// Network facts for the Connection Doctor. iOS exposes no captive-portal flag or other
+  /// apps' VPNs to us, so those are reported as unknown/false rather than guessed.
+  @objc public func networkReport(_ done: @escaping Done) {
+    let monitor = NWPathMonitor()
+    monitor.pathUpdateHandler = { path in
+      monitor.cancel()
+      self.loadManager { manager in
+        let transport = path.usesInterfaceType(.wifi) ? "wifi"
+          : path.usesInterfaceType(.cellular) ? "cellular"
+          : path.usesInterfaceType(.wiredEthernet) ? "ethernet"
+          : path.status == .satisfied ? "other" : "none"
+        done([
+          "hasNetwork": path.status != .unsatisfied, "validated": path.status == .satisfied,
+          "captivePortal": false, "transport": transport, "otherVpn": "unknown",
+          "vpnPermission": manager != nil,
+        ], nil)
+      }
+    }
+    monitor.start(queue: queue)
+  }
+
   /// Presents the AVFoundation scanner over the current React Native view controller.
   @objc public func scanQr(_ done: @escaping Done) {
     DispatchQueue.main.async {

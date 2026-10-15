@@ -70,6 +70,22 @@ export type NativeProbeResult = {
   checkedAtEpochMs: number;
 };
 
+/** Facts about the device's networks for the Connection Doctor. No identifiers (SSID, IPs) included. */
+export type NativeNetworkReport = {
+  /** A non-VPN network with INTERNET capability exists. */
+  hasNetwork: boolean;
+  /** The OS validated that network (it reached the internet). */
+  validated: boolean;
+  /** The OS detected a captive portal (login page) on that network. */
+  captivePortal: boolean;
+  /** 'wifi' | 'cellular' | 'ethernet' | 'other' | 'none' */
+  transport: string;
+  /** Another VPN app's network is active while our tunnel is down ('unknown' where not detectable). */
+  otherVpn: string;
+  /** The OS VPN permission/configuration is in place for this app. */
+  vpnPermission: boolean;
+};
+
 export interface Spec extends TurboModule {
   readonly onStatusChanged: CodegenTypes.EventEmitter<NativeTunnelStatus>;
 
@@ -98,6 +114,8 @@ export interface Spec extends TurboModule {
    * SCAN_CANCELLED / CAMERA_PERMISSION_DENIED / CAMERA_UNAVAILABLE.
    */
   scanQrCode(): Promise<string>;
+
+  getNetworkReport(): Promise<NativeNetworkReport>;
 
   getPrivacyAccepted(): Promise<boolean>;
   setPrivacyAccepted(accepted: boolean): Promise<void>;

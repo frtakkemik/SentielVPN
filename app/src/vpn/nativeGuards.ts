@@ -6,6 +6,7 @@
 import { parseErrorCode, VpnError } from './errors';
 import type {
   Diagnostics,
+  NetworkReport,
   OsToggle,
   ProbeResult,
   Profile,
@@ -118,6 +119,22 @@ export function parseDiagnostics(raw: unknown): Diagnostics {
     lockdown: osToggle(o, 'lockdown'),
     backendVersion: str(o, 'backendVersion'),
     platform,
+  };
+}
+
+const TRANSPORTS: ReadonlySet<string> = new Set(['wifi', 'cellular', 'ethernet', 'other', 'none']);
+
+export function parseNetworkReport(raw: unknown): NetworkReport {
+  const o = asObject(raw);
+  const transport = str(o, 'transport');
+  const otherVpn = str(o, 'otherVpn');
+  return {
+    hasNetwork: bool(o, 'hasNetwork'),
+    validated: bool(o, 'validated'),
+    captivePortal: bool(o, 'captivePortal'),
+    transport: (TRANSPORTS.has(transport) ? transport : 'other') as NetworkReport['transport'],
+    otherVpn: otherVpn === 'yes' || otherVpn === 'no' ? otherVpn : 'unknown',
+    vpnPermission: bool(o, 'vpnPermission'),
   };
 }
 

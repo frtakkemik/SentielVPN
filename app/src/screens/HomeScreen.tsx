@@ -23,9 +23,10 @@ function ProofChip({ icon, label, value, tone }: { icon: IconName; label: string
   );
 }
 
-export function HomeScreen({ onOpenProtection, onOpenServers }: {
+export function HomeScreen({ onOpenProtection, onOpenServers, onOpenDoctor }: {
   onOpenProtection: () => void;
   onOpenServers: () => void;
+  onOpenDoctor: () => void;
 }) {
   const vpn = useVpn();
   const { phase, error, selectedProfile, state, nowMs, diagnostics } = vpn;
@@ -84,6 +85,10 @@ export function HomeScreen({ onOpenProtection, onOpenServers }: {
 
       {error && (phase === 'failed' || phase === 'permissionRequired') ? (
         <Notice tone="danger" text={strings.errors[error]} />
+      ) : null}
+
+      {phase === 'failed' || phase === 'reconnecting' || phase === 'permissionRequired' ? (
+        <Button label={strings.doctor.title} icon="alert" kind="secondary" onPress={onOpenDoctor} />
       ) : null}
 
       {phase === 'notConfigured' ? (
@@ -149,6 +154,10 @@ export function HomeScreen({ onOpenProtection, onOpenServers }: {
                 </View>
               ) : null}
             </Card>
+          ) : null}
+
+          {phase !== 'failed' && phase !== 'reconnecting' && phase !== 'permissionRequired' ? (
+            <Button label={strings.doctor.entry} kind="ghost" onPress={onOpenDoctor} />
           ) : null}
         </>
       )}

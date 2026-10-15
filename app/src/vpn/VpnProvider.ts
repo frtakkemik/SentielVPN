@@ -4,11 +4,12 @@ import NativeSentinelVpn, {
 import { toVpnError, VpnError } from './errors';
 import {
   parseDiagnostics,
+  parseNetworkReport,
   parseProbeResult,
   parseProfile,
   parseTunnelStatus,
 } from './nativeGuards';
-import type { Diagnostics, ProbeResult, Profile, TunnelStatus } from './types';
+import type { Diagnostics, NetworkReport, ProbeResult, Profile, TunnelStatus } from './types';
 
 export interface Unsubscribe {
   (): void;
@@ -31,6 +32,7 @@ export interface VpnProvider {
   openSystemVpnSettings(): void;
   copyPublicKey(profileId: string): Promise<void>;
   scanQrCode(): Promise<string>;
+  getNetworkReport(): Promise<NetworkReport>;
   getPrivacyAccepted(): Promise<boolean>;
   setPrivacyAccepted(accepted: boolean): Promise<void>;
 }
@@ -110,6 +112,10 @@ export class NativeVpnProvider implements VpnProvider {
     return call(() => this.native.copyPublicKey(profileId));
   }
 
+  getNetworkReport() {
+    return call(async () => parseNetworkReport(await this.native.getNetworkReport()));
+  }
+
   scanQrCode() {
     return call(async () => {
       const text = await this.native.scanQrCode();
@@ -181,6 +187,9 @@ export class UnavailableVpnProvider implements VpnProvider {
     return this.fail();
   }
   scanQrCode() {
+    return this.fail();
+  }
+  getNetworkReport() {
     return this.fail();
   }
   getPrivacyAccepted() {

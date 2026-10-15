@@ -30,7 +30,7 @@ Product thesis: **a VPN that proves its claims.** Every protection claim in the 
 Based on what Mullvad, Proton VPN, IVPN, Windscribe and Obscura ship (see `docs/FEATURES.md` for the user-facing rationale). Ordered by value/effort.
 
 **Tier 1 — cheap, high value, next after the first real tunnel**
-11. **QR provisioning** — `sentinel-peer add` also prints a QR (qrencode) of the public provisioning JSON; the app scans it instead of copy/paste. Camera permission only during scanning.
+11. ✅ *(v1 done 2026-10-15, device-verified)* **QR provisioning** — `sentinel-peer add` also prints a QR (qrencode) of the public provisioning JSON; the app scans it instead of copy/paste. Camera permission only during scanning.
 12. **One-tap surfaces** — Android Quick Settings tile + home-screen widget; iOS Control Center control / widget. All show the same honest phase (never "protected" without a handshake).
 13. **Plain-language status notification** — "Korunuyorsun · doğrulandı 2 dk önce" / "Bağlantı koptu — trafiğin korunmuyor olabilir", with one action button.
 14. **Kill-switch wizard + leak alarm** — guides the user to enable OS Always-on/Block-without-VPN (Android) and *verifies* the result via the diagnostics flags; alerts immediately when the tunnel drops unexpectedly.
@@ -45,7 +45,7 @@ Based on what Mullvad, Proton VPN, IVPN, Windscribe and Obscura ship (see `docs/
 21. **Discreet app icon** — alternate icons for users at risk; check store policy.
 
 **Signature features (see FEATURES.md "Sentinel'e özgü 10 fikir")**
-24. **Connection Doctor** — automated diagnosis: connectivity, endpoint DNS, captive portal, UDP blocked, MTU probing; plain-Turkish verdict + one-tap fix (e.g. enable blocking-resistant mode). *Tier 1.*
+24. ✅ *(v1 done 2026-10-15, device-verified: healthy + server-down scenarios)* **Connection Doctor** — automated diagnosis: connectivity, endpoint DNS, captive portal, UDP blocked, MTU probing; plain-Turkish verdict + one-tap fix (e.g. enable blocking-resistant mode). *Tier 1.*
 25. **"What does the server know about me?"** — live view of server-side state for this device (key fingerprint, tunnel IP, last handshake, created) + "Forget me" (revoke + delete). Needs M4 authenticated peer API. *Tier 2.*
 26. **Bring-your-own-server mode** — first-class support for user-run servers (the open-source `server/` scripts). Already the M2 model; keep it as a product feature. *Tier 1 (docs/UX).*
 27. **On-device protection history** — measured protected/unprotected intervals, local only, user can disable/clear. *Tier 1.*

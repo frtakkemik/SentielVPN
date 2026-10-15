@@ -5,6 +5,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.provider.Settings
 import com.facebook.react.bridge.ActivityEventListener
@@ -173,6 +175,44 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
         },
       )
     }
+  }
+
+  override fun getNetworkReport(promise: Promise) = guard(promise) {
+    val cm = ctx.getSystemService(ConnectivityManager::class.java)
+    var best: NetworkCapabilities? = null
+    var vpnNetworkPresent = false
+    @Suppress("DEPRECATION") // allNetworks is the only way to see non-default networks without callbacks.
+    for (network in cm.allNetworks) {
+      val caps = cm.getNetworkCapabilities(network) ?: continue
+      if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+        vpnNetworkPresent = true
+      } else if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+        val validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        if (best == null || (validated && !best!!.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))) {
+          best = caps
+        }
+      }
+    }
+    val caps = best
+    val transport = when {
+      caps == null -> "none"
+      caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+      caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+      caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+      else -> "other"
+    }
+    val ourTunnelUp = TunnelController.status.tunnel != "down"
+    promise.resolve(
+      Arguments.createMap().apply {
+        putBoolean("hasNetwork", caps != null)
+        putBoolean("validated", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ?: false)
+        putBoolean("captivePortal", caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) ?: false)
+        putString("transport", transport)
+        // A VPN network while ours is down can only belong to another app.
+        putString("otherVpn", if (vpnNetworkPresent && !ourTunnelUp) "yes" else "no")
+        putBoolean("vpnPermission", VpnService.prepare(ctx) == null)
+      },
+    )
   }
 
   override fun openSystemVpnSettings() {

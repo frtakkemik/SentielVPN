@@ -21,7 +21,7 @@ import {
   vpnReducer,
   type VpnState,
 } from './stateMachine';
-import type { Diagnostics, Profile, VpnErrorCode, VpnPhase } from './types';
+import type { Diagnostics, NetworkReport, ProbeResult, Profile, VpnErrorCode, VpnPhase } from './types';
 import type { VpnProvider } from './VpnProvider';
 
 const DIAGNOSTICS_POLL_MS = 2_000;
@@ -46,7 +46,9 @@ export interface VpnContextValue {
   selectProfile(id: string): void;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
-  runProbe(): Promise<void>;
+  /** Tears the tunnel down and brings it up again with the same profile. */
+  reconnect(): Promise<void>;
+  runProbe(): Promise<ProbeResult | null>;
   refreshProfiles(): Promise<Profile[]>;
   createDraftProfile(name: string): Promise<Profile>;
   completeProfile(id: string, json: string): Promise<Profile>;
@@ -54,6 +56,7 @@ export interface VpnContextValue {
   openSystemVpnSettings(): void;
   copyPublicKey(profileId: string): Promise<void>;
   scanQrCode(): Promise<string>;
+  getNetworkReport(): Promise<NetworkReport>;
 }
 
 const VpnContext = createContext<VpnContextValue | null>(null);
@@ -135,9 +138,9 @@ export function VpnProviderRoot({
   const sessionRef = useRef(sessionKey);
   sessionRef.current = sessionKey;
 
-  const runProbe = useCallback(async () => {
+  const runProbe = useCallback(async (): Promise<ProbeResult | null> => {
     if (probeInFlight.current) {
-      return;
+      return null;
     }
     probeInFlight.current = true;
     const startedAt = Date.now();
@@ -149,26 +152,26 @@ export function VpnProviderRoot({
       const result = await provider.runTunnelProbe();
       if (stillSameSession()) {
         dispatch({ type: 'probeCompleted', result });
-      } else {
-        lastProbeAt.current = 0;
+        return result;
       }
+      lastProbeAt.current = 0;
+      return null;
     } catch (e) {
+      const failed: ProbeResult = {
+        ok: false,
+        errorCode: toVpnError(e).code,
+        clientTunnelIp: null,
+        serverEgressIpv4: null,
+        serverEgressIpv6: null,
+        rttMs: null,
+        checkedAtEpochMs: startedAt,
+      };
       if (stillSameSession()) {
-        dispatch({
-          type: 'probeCompleted',
-          result: {
-            ok: false,
-            errorCode: toVpnError(e).code,
-            clientTunnelIp: null,
-            serverEgressIpv4: null,
-            serverEgressIpv6: null,
-            rttMs: null,
-            checkedAtEpochMs: startedAt,
-          },
-        });
-      } else {
-        lastProbeAt.current = 0;
+        dispatch({ type: 'probeCompleted', result: failed });
+        return failed;
       }
+      lastProbeAt.current = 0;
+      return null;
     } finally {
       probeInFlight.current = false;
     }
@@ -265,6 +268,32 @@ export function VpnProviderRoot({
     }
   }, [phase, provider]);
 
+  const reconnect = useCallback(async () => {
+    const profile = selectedProfile;
+    if (commandInFlight.current || !profile) {
+      return;
+    }
+    commandInFlight.current = true;
+    dispatch({ type: 'commandStarted', command: 'connect' });
+    try {
+      if (state.status?.tunnel !== 'down') {
+        await provider.disconnect();
+      }
+      const granted = await provider.requestPermission();
+      if (!granted) {
+        dispatch({ type: 'commandFailed', code: 'PERMISSION_DENIED' });
+        return;
+      }
+      await provider.connect(profile.id);
+      dispatch({ type: 'commandSucceeded' });
+    } catch (e) {
+      dispatch({ type: 'commandFailed', code: toVpnError(e).code });
+    } finally {
+      commandInFlight.current = false;
+      setNowMs(Date.now());
+    }
+  }, [provider, selectedProfile, state.status?.tunnel]);
+
   const createDraftProfile = useCallback(
     async (name: string) => {
       const p = await provider.createDraftProfile(name);
@@ -305,6 +334,7 @@ export function VpnProviderRoot({
       selectProfile: setSelectedId,
       connect,
       disconnect,
+      reconnect,
       runProbe,
       refreshProfiles,
       createDraftProfile,
@@ -313,6 +343,7 @@ export function VpnProviderRoot({
       openSystemVpnSettings: () => provider.openSystemVpnSettings(),
       copyPublicKey: (id: string) => provider.copyPublicKey(id),
       scanQrCode: () => provider.scanQrCode(),
+      getNetworkReport: () => provider.getNetworkReport(),
     }),
     [
       provider,
@@ -324,6 +355,7 @@ export function VpnProviderRoot({
       nowMs,
       connect,
       disconnect,
+      reconnect,
       runProbe,
       refreshProfiles,
       createDraftProfile,

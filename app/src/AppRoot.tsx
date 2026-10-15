@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { strings } from './i18n';
+import { DoctorScreen } from './screens/DoctorScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
 import { ProtectionScreen } from './screens/ProtectionScreen';
@@ -51,6 +52,7 @@ function Shell({ provider }: { provider: VpnProvider }) {
   const [tab, setTab] = useState<Tab>('home');
   const [privacyAccepted, setPrivacyAccepted] = useState<boolean | null>(null);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [showDoctor, setShowDoctor] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -69,6 +71,10 @@ function Shell({ provider }: { provider: VpnProvider }) {
         setShowPrivacy(false);
         return true;
       }
+      if (showDoctor) {
+        setShowDoctor(false);
+        return true;
+      }
       if (tab !== 'home') {
         setTab('home');
         return true;
@@ -76,7 +82,7 @@ function Shell({ provider }: { provider: VpnProvider }) {
       return false;
     });
     return () => sub.remove();
-  }, [tab, showPrivacy]);
+  }, [tab, showPrivacy, showDoctor]);
 
   if (privacyAccepted === null) {
     return <View style={styles.fill} />;
@@ -95,6 +101,18 @@ function Shell({ provider }: { provider: VpnProvider }) {
     );
   }
 
+  if (showDoctor) {
+    return (
+      <DoctorScreen
+        onClose={() => setShowDoctor(false)}
+        onOpenServers={() => {
+          setShowDoctor(false);
+          setTab('servers');
+        }}
+      />
+    );
+  }
+
   return (
     <View style={styles.fill}>
       <View style={styles.fill}>
@@ -102,10 +120,11 @@ function Shell({ provider }: { provider: VpnProvider }) {
           <HomeScreen
             onOpenProtection={() => setTab('protection')}
             onOpenServers={() => setTab('servers')}
+            onOpenDoctor={() => setShowDoctor(true)}
           />
         ) : null}
         {tab === 'servers' ? <ServersScreen /> : null}
-        {tab === 'protection' ? <ProtectionScreen /> : null}
+        {tab === 'protection' ? <ProtectionScreen onOpenDoctor={() => setShowDoctor(true)} /> : null}
         {tab === 'settings' ? <SettingsScreen onShowPrivacy={() => setShowPrivacy(true)} /> : null}
       </View>
       <TabBar current={tab} onChange={setTab} />
