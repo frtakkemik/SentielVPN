@@ -5,6 +5,10 @@
 #   sentinel-peer show <CLIENT_PUBLIC_KEY>          re-print provisioning JSON (+ QR) for a device
 #   sentinel-peer remove <CLIENT_PUBLIC_KEY>        revoke a device immediately
 #   sentinel-peer list                              list devices and last handshake
+#   sentinel-peer invite [label] [hours]            one-time invite QR (default 24 h): the phone
+#                                                   enrolls its own public key, no SSH per device
+#   sentinel-peer invites                           list open invites
+#   sentinel-peer uninvite <id>                     cancel an open invite
 #
 # Only PUBLIC keys are ever handled here. The client's private key is generated
 # on the phone and never leaves it. The printed JSON contains no secrets.
@@ -72,7 +76,7 @@ ensure_awg_peer() { # key v4
 # It encodes exactly the same public provisioning document.
 print_qr() {
   if command -v qrencode >/dev/null && [[ -t 2 ]]; then
-    echo "# scan this QR in the app (Sunucular > profile > step 3):" >&2
+    echo "# scan this QR in the Sentinel app:" >&2
     qrencode -t ansiutf8 -m 2 -l M "$1" >&2
   fi
 }
@@ -85,6 +89,19 @@ emit() { # key v4 v6
 }
 
 row_for() { awk -F'\t' -v k="$1" 'NR>1 && $1==k' "$DB"; }
+
+INVITES=/etc/sentinel/invites
+ENROLL_CERT=/etc/sentinel/enroll.crt
+
+host_of_endpoint() {
+  if [[ $PUBLIC_ENDPOINT == *:* ]]; then echo "[$PUBLIC_ENDPOINT]"; else echo "$PUBLIC_ENDPOINT"; fi
+}
+
+# SHA-256 of the enrollment certificate's SubjectPublicKeyInfo (what the app pins).
+enroll_pin() {
+  openssl x509 -in "$ENROLL_CERT" -pubkey -noout | openssl pkey -pubin -outform der |
+    openssl dgst -sha256 -binary | base64
+}
 
 cmd=${1:-}
 exec 9>"$LOCK"
@@ -134,6 +151,44 @@ case "$cmd" in
     install -m 0600 "$tmp" "$DB"; rm -f "$tmp"
     echo "revoked" >&2
     ;;
+  invite)
+    [[ ${ENROLL_ENABLE:-0} == 1 && -f $ENROLL_CERT ]] || die "enrollment is disabled (ENROLL_ENABLE=1 in setup-server.sh)"
+    label=${2:-device}; hours=${3:-24}
+    [[ $label =~ $LABEL_RE ]] || die "label must match $LABEL_RE"
+    [[ $hours =~ ^[0-9]+$ ]] && (( hours >= 1 && hours <= 168 )) || die "hours must be 1..168"
+    install -d -m 0700 "$INVITES"
+    # 256-bit token, base64url without padding (43 chars). Only its SHA-256 is stored.
+    token=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
+    id=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
+    expires=$(( $(date +%s) + hours * 3600 ))
+    (umask 077; printf '%s\t%s\n' "$label" "$expires" > "$INVITES/$id")
+    json=$(printf '{"v": 1, "type": "invite", "name": "%s", "enroll": "%s:%s", "pin": "sha256/%s", "serverPublicKey": "%s", "token": "%s"}' \
+      "$label" "$(host_of_endpoint)" "$ENROLL_PORT" "$(enroll_pin)" "$(cat /etc/wireguard/$WG_IF.pub)" "$token")
+    echo "# one-time invite '$label', valid until $(date -u -d "@$expires" +%Y-%m-%dT%H:%M:%SZ) (id ${id:0:12})" >&2
+    echo "# in the app: Servers > Scan invite QR. Treat it like a password until it is used." >&2
+    print_qr "$json"
+    echo "$json"
+    ;;
+  invites)
+    now=$(date +%s)
+    printf '%-14s %-24s %s\n' ID LABEL EXPIRES
+    shopt -s nullglob
+    for f in "$INVITES"/*; do
+      [[ $f == *.claimed.* ]] && continue
+      IFS=$'\t' read -r label expires < "$f"
+      if (( expires < now )); then rm -f "$f"; continue; fi
+      printf '%-14s %-24s %s\n' "$(basename "$f" | cut -c1-12)" "$label" "$(date -u -d "@$expires" +%Y-%m-%dT%H:%M:%SZ)"
+    done
+    ;;
+  uninvite)
+    id=${2:-}
+    [[ $id =~ ^[0-9a-f]{12,64}$ ]] || die "give the invite id shown by 'sentinel-peer invites'"
+    shopt -s nullglob
+    matches=("$INVITES/$id"*)
+    (( ${#matches[@]} == 1 )) || die "no single invite matches $id"
+    rm -f "${matches[0]}"
+    echo "invite cancelled" >&2
+    ;;
   list)
     declare -A hs=()
     while read -r k t; do hs[$k]=$t; done < <(wg show "$WG_IF" latest-handshakes)
@@ -145,7 +200,7 @@ case "$cmd" in
     done
     ;;
   *)
-    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

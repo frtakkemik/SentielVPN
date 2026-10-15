@@ -44,6 +44,20 @@ export function Screen({
   );
 }
 
+/** Header close control for full-screen overlays (Doctor, licences, guides). */
+export function CloseButton({ onPress, label }: { onPress: () => void; label: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      style={({ pressed }) => [styles.closeBtn, pressed && styles.buttonPressed]}>
+      <Icon name="x" size={20} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
 export function Card({
   children,
   style,
@@ -225,6 +239,14 @@ export function ListRow({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
+  closeBtn: {
+    width: minTouch,
+    height: minTouch,
+    borderRadius: minTouch / 2,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   screenContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.md },
   headerText: { flex: 1 },

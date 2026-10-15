@@ -31,6 +31,11 @@ export type VpnErrorCode =
   | 'SCAN_CANCELLED'
   | 'CAMERA_PERMISSION_DENIED'
   | 'CAMERA_UNAVAILABLE'
+  | 'INVITE_INVALID'
+  | 'ENROLL_REJECTED'
+  | 'ENROLL_UNREACHABLE'
+  | 'ENROLL_PIN_MISMATCH'
+  | 'ENROLL_MISMATCH'
   | 'UNKNOWN';
 
 export interface TunnelStatus {

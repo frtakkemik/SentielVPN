@@ -106,6 +106,12 @@ export interface Spec extends TurboModule {
   deleteProfile(id: string): Promise<void>;
   /** Persists the user's server choice; only complete profiles can be selected. */
   selectProfile(id: string): Promise<void>;
+  /**
+   * Creates a profile from a one-time invite: generates the key pair natively, sends only
+   * the PUBLIC key to the server's enrollment service over pinned TLS, validates and stores
+   * the returned document. On any failure nothing is left behind.
+   */
+  enrollWithInvite(inviteJson: string, name: string): Promise<NativeProfile>;
 
   /** Resolves true when the OS VPN permission is (or becomes) granted. */
   requestPermission(): Promise<boolean>;

@@ -44,6 +44,14 @@ The command draws a QR code in the terminal (via `qrencode`); scan it in the app
 
 When the server gains a transport (e.g. AmneziaWG enabled later), run `sentinel-peer add <KEY> <label>` again for existing devices (it also registers them on `awg0`; `show` does not), then in the app use the server card's **Güncelle** button and scan the new QR. The device key does not change.
 
+### Easier: invite a phone (no SSH per device)
+```bash
+sudo sentinel-peer invite pixel8-firat        # one-time QR, valid 24 h (or: ... pixel8-firat 2  → 2 h)
+sudo sentinel-peer invites                    # open invites
+sudo sentinel-peer uninvite <id>              # cancel one
+```
+In the app: Servers → Add server → **Scan invite QR code**. The phone generates its key, sends only the public key to the enrollment service (TCP `ENROLL_PORT`, default 443, TLS pinned to the key in the QR) and gets its profile back. Treat an unused invite like a password. Enrollment needs `ENROLL_ENABLE=1` (default) in `setup-server.sh`; the certificate is regenerated only if `PUBLIC_ENDPOINT` changes (open invites then become invalid, enrolled devices are unaffected).
+
 ## 4. Revoke / list
 ```bash
 sudo sentinel-peer remove <CLIENT_PUBLIC_KEY>     # immediate; handshakes stop

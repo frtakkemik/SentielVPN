@@ -97,6 +97,40 @@ public final class SentinelVpnManager: NSObject {
     }
   }
 
+  /// Invite enrollment (see Enroller.swift): key pair made here, only the public key is sent.
+  @objc public func enrollWithInvite(_ inviteJson: String, name: String, done: @escaping Done) {
+    guard let invite = Invite.parse(inviteJson) else { return done(nil, "INVITE_INVALID") }
+    let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    createDraftProfile(label.isEmpty ? invite.name : label) { result, err in
+      guard err == nil, let draft = result as? [String: Any], let id = draft["id"] as? String,
+            let publicKey = draft["publicKey"] as? String else { return done(nil, err ?? "UNKNOWN") }
+      let discard = { (code: String) in
+        // Leave no half-made profile (and its key) behind.
+        self.queue.async {
+          self.saveProfiles(self.loadProfiles().filter { $0.id != id })
+          SharedKeychain.deletePrivateKey(account: id)
+          done(nil, code)
+        }
+      }
+      Enroller.enroll(invite, clientPublicKey: publicKey) { outcome in
+        switch outcome {
+        case .failure(let f):
+          discard(f.rawValue)
+        case .success(let json):
+          guard let doc = try? TunnelDoc.parse(json, expectedClientPublicKey: publicKey) else { return discard("INVALID_CONFIG") }
+          guard invite.matches(doc) else { return discard("ENROLL_MISMATCH") }
+          self.completeProfile(id, json: json) { profile, err in
+            if let err { return discard(err) }
+            self.queue.async {
+              self.defaults.set(id, forKey: Self.selectedKey)
+              done(profile, nil)
+            }
+          }
+        }
+      }
+    }
+  }
+
   @objc public func completeProfile(_ id: String, json: String, done: @escaping Done) {
     queue.async {
       var list = self.loadProfiles()

@@ -149,21 +149,21 @@ class QrScanActivity : ComponentActivity() {
       setBackgroundColor(Color.parseColor("#CC070B12"))
     }
     bottom.addView(TextView(this).apply {
-      text = "Sunucunun gösterdiği QR kodu çerçeveye hizala"
+      text = getString(com.sentinelvpn.R.string.qr_hint)
       setTextColor(Color.parseColor("#EAF0F6"))
       textSize = 16f
       typeface = Typeface.DEFAULT_BOLD
       gravity = Gravity.CENTER
     })
     bottom.addView(TextView(this).apply {
-      text = "Görüntü kaydedilmez; yalnızca QR içeriği okunur."
+      text = getString(com.sentinelvpn.R.string.qr_privacy)
       setTextColor(Color.parseColor("#93A3B5"))
       textSize = 13f
       gravity = Gravity.CENTER
       setPadding(0, dp(6), 0, dp(16))
     })
     bottom.addView(Button(this).apply {
-      text = "Vazgeç"
+      text = getString(com.sentinelvpn.R.string.qr_cancel)
       setOnClickListener { finishWith(Activity.RESULT_CANCELED, null) }
     })
     root.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))

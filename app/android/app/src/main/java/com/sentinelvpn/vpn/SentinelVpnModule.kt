@@ -45,6 +45,7 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
   }
 
   private val store get() = TunnelController.store
+  private val enrollThread = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "sentinel-enroll") }
 
   override fun getStatus(promise: Promise) {
     promise.resolve(statusMap(TunnelController.status))
@@ -62,6 +63,35 @@ class SentinelVpnModule(private val ctx: ReactApplicationContext) :
 
   override fun completeProfile(id: String, provisioningJson: String, promise: Promise) = guard(promise) {
     promise.resolve(profileMap(store.complete(id, provisioningJson)))
+  }
+
+  override fun enrollWithInvite(inviteJson: String, name: String, promise: Promise) {
+    // Network I/O (up to ~40 s): never on the module thread.
+    enrollThread.execute {
+      guard(promise) {
+        val invite = try {
+          Invite.parse(inviteJson)
+        } catch (e: Invite.InvalidInvite) {
+          throw VpnException(VpnErrors.INVITE_INVALID)
+        }
+        val draft = store.createDraft(name.trim().ifEmpty { invite.name })
+        try {
+          val docJson = Enroller.enroll(invite, draft.publicKey)
+          val doc = try {
+            Provisioning.parse(docJson, draft.publicKey)
+          } catch (e: Provisioning.InvalidProvisioning) {
+            throw VpnException(VpnErrors.INVALID_CONFIG, e.issue)
+          }
+          if (!Invite.docMatches(doc, invite)) throw VpnException(VpnErrors.ENROLL_MISMATCH)
+          val profile = store.complete(draft.id, docJson)
+          store.setLastProfileId(profile.id)
+          promise.resolve(profileMap(profile))
+        } catch (e: Exception) {
+          store.delete(draft.id) // leave no half-made profile (and its key) behind
+          throw e
+        }
+      }
+    }
   }
 
   override fun selectProfile(id: String, promise: Promise) = guard(promise) {

@@ -4,8 +4,11 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { strings } from './i18n';
 import { DoctorScreen } from './screens/DoctorScreen';
 import { HomeScreen } from './screens/HomeScreen';
+import { LicensesScreen } from './screens/LicensesScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
+import { PrivacyPolicyScreen } from './screens/PrivacyPolicyScreen';
 import { ProtectionScreen } from './screens/ProtectionScreen';
+import { ServerGuideScreen } from './screens/ServerGuideScreen';
 import { ServersScreen } from './screens/ServersScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { Icon, type IconName } from './ui/icons';
@@ -14,6 +17,8 @@ import { createVpnProvider, type VpnProvider } from './vpn/VpnProvider';
 import { VpnProviderRoot } from './vpn/VpnContext';
 
 type Tab = 'home' | 'servers' | 'protection' | 'settings';
+/** Full-screen pages shown above the tabs; Back closes them. */
+type Overlay = 'privacy' | 'doctor' | 'licenses' | 'policy' | 'guide';
 const TABS: Tab[] = ['home', 'servers', 'protection', 'settings'];
 const TAB_ICONS: Record<Tab, IconName> = {
   home: 'home',
@@ -51,8 +56,8 @@ function TabBar({ current, onChange }: { current: Tab; onChange: (t: Tab) => voi
 function Shell({ provider }: { provider: VpnProvider }) {
   const [tab, setTab] = useState<Tab>('home');
   const [privacyAccepted, setPrivacyAccepted] = useState<boolean | null>(null);
-  const [showPrivacy, setShowPrivacy] = useState(false);
-  const [showDoctor, setShowDoctor] = useState(false);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const close = () => setOverlay(null);
 
   useEffect(() => {
     let alive = true;
@@ -67,12 +72,8 @@ function Shell({ provider }: { provider: VpnProvider }) {
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (showPrivacy) {
-        setShowPrivacy(false);
-        return true;
-      }
-      if (showDoctor) {
-        setShowDoctor(false);
+      if (overlay) {
+        setOverlay(null);
         return true;
       }
       if (tab !== 'home') {
@@ -82,17 +83,17 @@ function Shell({ provider }: { provider: VpnProvider }) {
       return false;
     });
     return () => sub.remove();
-  }, [tab, showPrivacy, showDoctor]);
+  }, [tab, overlay]);
 
   if (privacyAccepted === null) {
     return <View style={styles.fill} />;
   }
 
-  if (!privacyAccepted || showPrivacy) {
+  if (!privacyAccepted || overlay === 'privacy') {
     return (
       <OnboardingScreen
         onAccept={() => {
-          setShowPrivacy(false);
+          setOverlay(null);
           setPrivacyAccepted(true);
           // Persisting may fail on an unavailable native layer; the summary then simply shows again.
           provider.setPrivacyAccepted(true).catch(() => {});
@@ -101,16 +102,25 @@ function Shell({ provider }: { provider: VpnProvider }) {
     );
   }
 
-  if (showDoctor) {
+  if (overlay === 'doctor') {
     return (
       <DoctorScreen
-        onClose={() => setShowDoctor(false)}
+        onClose={close}
         onOpenServers={() => {
-          setShowDoctor(false);
+          setOverlay(null);
           setTab('servers');
         }}
       />
     );
+  }
+  if (overlay === 'licenses') {
+    return <LicensesScreen onClose={close} />;
+  }
+  if (overlay === 'policy') {
+    return <PrivacyPolicyScreen onClose={close} />;
+  }
+  if (overlay === 'guide') {
+    return <ServerGuideScreen onClose={close} />;
   }
 
   return (
@@ -120,12 +130,12 @@ function Shell({ provider }: { provider: VpnProvider }) {
           <HomeScreen
             onOpenProtection={() => setTab('protection')}
             onOpenServers={() => setTab('servers')}
-            onOpenDoctor={() => setShowDoctor(true)}
+            onOpenDoctor={() => setOverlay('doctor')}
           />
         ) : null}
-        {tab === 'servers' ? <ServersScreen /> : null}
-        {tab === 'protection' ? <ProtectionScreen onOpenDoctor={() => setShowDoctor(true)} /> : null}
-        {tab === 'settings' ? <SettingsScreen onShowPrivacy={() => setShowPrivacy(true)} /> : null}
+        {tab === 'servers' ? <ServersScreen onOpenGuide={() => setOverlay('guide')} /> : null}
+        {tab === 'protection' ? <ProtectionScreen onOpenDoctor={() => setOverlay('doctor')} /> : null}
+        {tab === 'settings' ? <SettingsScreen onOpen={setOverlay} /> : null}
       </View>
       <TabBar current={tab} onChange={setTab} />
     </View>

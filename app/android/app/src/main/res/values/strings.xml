@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Sentinel VPN</string>
+    <string name="qr_hint">Align the QR code shown by the server inside the frame</string>
+    <string name="qr_privacy">Nothing is recorded; only the QR content is read.</string>
+    <string name="qr_cancel">Cancel</string>
 </resources>

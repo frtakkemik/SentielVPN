@@ -37,6 +37,7 @@ Prerequisite: one server provisioned with `server/setup-server.sh`. Record devic
 | A17 | AmneziaWG fallback (ADR 0004 step 2) | Server drops UDP 51820 and 443 before NAT; profile with an `awg` block in "Otomatik"; connect | ✅ 2026-10-15 (Redmi Note 14 Pro+): candidates WireGuard 51820 → 443 got no handshake (5 s each), AmneziaWG on UDP 51821 handshaked ~0.1 s later in the `:stealth` process; "Bağlı ve doğrulandı", UI shows "AmneziaWG · UDP 51821". First attempt (both engines in one process) crashed the app → fixed by process isolation, then re-tested. |
 | A18 | AmneziaWG → WireGuard | Server drops only UDP 51821, last transport was AmneziaWG, "Otomatik" | ✅ 2026-10-15: AmneziaWG got no handshake in 5 s, was taken down in `:stealth`, WireGuard 51820 handshaked in the main process; no crash |
 | A19 | "Her zaman" (stealth only) | Mode "Her zaman", WireGuard ports blocked | ✅ 2026-10-15: AmneziaWG only, verified (29 ms); server `awg show` handshake + traffic. With UDP 51821 blocked as well the app stayed "Bağlanıyor…/doğrulanamıyor" and never claimed verified |
+| A20 | Invite enrollment | `sentinel-peer invite <label>` on the server, scan in the app (Servers → Add server → Scan invite QR) | ✅ 2026-10-15 (Redmi Note 14 Pro+): first attempt rejected the QR (Android parser treated the QR's trailing newline as trailing input) → fixed + tested; second scan enrolled through the already-running tunnel (lockdown on), server logged only "enrolled phone-invite", invite consumed; new profile connected and verified (WireGuard 51820, 15 ms) |
 | A16 | Port fallback (ADR 0004 step 1) | Block UDP 51820 before NAT on the server, connect a profile with altPorts [443] | ✅ 2026-10-15: no handshake on candidate 1/2 (server dropped 43 packets), switched to UDP 443, verified 7 s after tapping connect; UI shows "WireGuard · UDP 443"; port remembered for next connect |
 
 ## Device acceptance — iOS
@@ -52,6 +53,8 @@ Same matrix as Android (I1–I15) after the extension target is built and signed
 | H4 | Client cannot reach 169.254.169.254, RFC1918, server SSH via tunnel | ✅ 2026-10-15: from the phone, 192.168.1.1 and 169.254.169.254 entered wg0 and were not forwarded |
 | H5 | `journalctl` and unbound show no client destinations/queries after a session | ✅ 2026-10-15: after a session, journal has 0 matches for the queried name and the client tunnel IP |
 | H6 | `sentinel-peer remove` revokes immediately (handshake fails) | 🚫 |
+| H7 | Enrollment service: valid invite → 200 + doc for the invited server; replay → 403; forged token → 403; wrong pin → client aborts; TLS 1.2 → refused; 5 KB body → 400; peer added on wg0 and awg0; journal has no client IP/key | ✅ 2026-10-15 VM, curl with `--pinnedpubkey` (an early run logged a client address in a TLS traceback → fixed by overriding `handle_error`, re-verified) |
+| H8 | `scripts/package-server.sh` is reproducible | ✅ 2026-10-15: two builds, identical SHA-256 |
 
 ## Release gate
 No release while any A1–A13 / H1–H6 item is not ✅ for the target platform.

@@ -41,6 +41,8 @@ table inet sentinel {
     # Tunnel endpoints (unauthenticated packets are silently dropped by (Amnezia)WireGuard).
     udp dport @WG_PORT@ accept
     @AWG_INPUT@
+    # Invite enrollment (TLS, rate-limited per source; empty when disabled).
+    @ENROLL_INPUT@
 
     # Services offered to authenticated tunnel clients only.
     iifname { @TUN_IFS@ } udp dport 53 accept

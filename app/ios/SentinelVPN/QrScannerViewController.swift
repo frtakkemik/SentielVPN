@@ -68,7 +68,7 @@ final class QrScannerViewController: UIViewController, AVCaptureMetadataOutputOb
     view.addSubview(frame)
 
     let label = UILabel()
-    label.text = "Sunucunun gösterdiği QR kodu çerçeveye hizala"
+    label.text = NSLocalizedString("qr.hint", comment: "Scanner instruction")
     label.textColor = .white
     label.font = .boldSystemFont(ofSize: 16)
     label.textAlignment = .center
@@ -77,7 +77,7 @@ final class QrScannerViewController: UIViewController, AVCaptureMetadataOutputOb
     view.addSubview(label)
 
     let cancel = UIButton(type: .system)
-    cancel.setTitle("Vazgeç", for: .normal)
+    cancel.setTitle(NSLocalizedString("qr.cancel", comment: "Close the scanner"), for: .normal)
     cancel.titleLabel?.font = .boldSystemFont(ofSize: 17)
     cancel.addTarget(self, action: #selector(cancelTapped), for: .touchUpInside)
     cancel.translatesAutoresizingMaskIntoConstraints = false

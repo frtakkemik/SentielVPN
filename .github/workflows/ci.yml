@@ -25,6 +25,8 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run lint
       - run: npx jest --ci
+      - name: Generated legal files are up to date
+        run: node ../scripts/gen-licenses.js --check && node ../scripts/gen-legal-md.js --check
       # As of 2026-10 npm reports "high" advisories (braces/micromatch ReDoS) only inside
       # React Native's own build tooling (metro, @react-native-community/cli), which is
       # not shipped in the app. Fail on critical; review the full report on every upgrade.

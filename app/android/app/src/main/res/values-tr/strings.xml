@@ -1,0 +1,5 @@
+<resources>
+    <string name="qr_hint">Sunucunun gösterdiği QR kodu çerçeveye hizala</string>
+    <string name="qr_privacy">Görüntü kaydedilmez; yalnızca QR içeriği okunur.</string>
+    <string name="qr_cancel">Vazgeç</string>
+</resources>

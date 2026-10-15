@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { strings } from '../i18n';
-import { Button, Card, Notice, Screen, SectionTitle, StatusPill } from '../ui/components';
+import { Button, Card, Divider, Notice, Screen, SectionTitle, StatusPill } from '../ui/components';
 import { Icon } from '../ui/icons';
 import { colors, font, minTouch, radius, spacing } from '../ui/theme';
 import { toVpnError } from '../vpn/errors';
+import { looksLikeInvite, parseInvite } from '../vpn/invite';
 import { validateProvisioning } from '../vpn/provisioning';
 import type { Profile } from '../vpn/types';
 import { useVpn } from '../vpn/VpnContext';
@@ -241,12 +242,45 @@ function SetupFlow({ draft, onDone }: { draft: Profile; onDone: () => void }) {
   );
 }
 
-export function ServersScreen() {
+export function ServersScreen({ onOpenGuide }: { onOpenGuide?: () => void }) {
   const vpn = useVpn();
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
+
+  const scanInvite = async () => {
+    setAddError(null);
+    let text: string;
+    try {
+      text = await vpn.scanQrCode();
+    } catch (e) {
+      const code = toVpnError(e).code;
+      if (code !== 'SCAN_CANCELLED') {
+        setAddError(strings.errors[code]);
+      }
+      return;
+    }
+    if (!looksLikeInvite(text)) {
+      setAddError(t.notAnInvite);
+      return;
+    }
+    if (!parseInvite(text).ok) {
+      setAddError(strings.errors.INVITE_INVALID);
+      return;
+    }
+    setEnrolling(true);
+    try {
+      await vpn.enrollWithInvite(text, name.trim());
+      setName('');
+    } catch (e) {
+      setAddError(strings.errors[toVpnError(e).code]);
+    } finally {
+      setEnrolling(false);
+    }
+  };
 
   const activeId = vpn.state.status?.activeProfileId ?? null;
   const tunnelBusy = vpn.state.status?.tunnel !== 'down' && vpn.state.status !== null;
@@ -256,8 +290,9 @@ export function ServersScreen() {
   const create = async () => {
     setCreating(true);
     setError(null);
+    setAddError(null);
     try {
-      const p = await vpn.createDraftProfile(name.trim() || 'Sunucu');
+      const p = await vpn.createDraftProfile(name.trim() || t.defaultName);
       setName('');
       setEditing(p.id);
     } catch (e) {
@@ -313,6 +348,7 @@ export function ServersScreen() {
             <Icon name="server" size={28} color={colors.textMuted} />
           </View>
           <Text style={styles.emptyText}>{t.empty}</Text>
+          {onOpenGuide ? <Button label={t.guideLink} icon="server" kind="secondary" onPress={onOpenGuide} /> : null}
         </Card>
       ) : null}
 
@@ -341,7 +377,30 @@ export function ServersScreen() {
             maxLength={40}
             accessibilityLabel={t.nameLabel}
           />
-          <Button label={strings.actions.continue} onPress={create} busy={creating} />
+          <View style={styles.option}>
+            <Text style={styles.optionTitle}>{t.inviteTitle}</Text>
+            <Text style={styles.stepText}>{t.inviteBody}</Text>
+            <Button
+              label={enrolling ? t.enrolling : t.scanInvite}
+              icon="qr"
+              onPress={scanInvite}
+              busy={enrolling}
+              disabled={creating}
+            />
+          </View>
+          {addError ? <Notice tone="danger" text={addError} /> : null}
+          <Divider />
+          <View style={styles.option}>
+            <Text style={styles.optionTitle}>{t.manualTitle}</Text>
+            <Button
+              label={strings.actions.continue}
+              kind="secondary"
+              onPress={create}
+              busy={creating}
+              disabled={enrolling}
+            />
+          </View>
+          {onOpenGuide ? <Button label={t.guideLink} kind="ghost" onPress={onOpenGuide} /> : null}
         </Card>
       ) : null}
     </Screen>
@@ -417,6 +476,8 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   label: { color: colors.textMuted, fontSize: font.small, fontWeight: '600' },
+  option: { gap: spacing.sm },
+  optionTitle: { color: colors.text, fontSize: font.body, fontWeight: '700' },
   orPaste: { color: colors.textSubtle, fontSize: font.caption, textAlign: 'center' },
   nameInput: {
     minHeight: minTouch,

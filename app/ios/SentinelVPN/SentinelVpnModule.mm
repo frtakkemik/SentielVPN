@@ -66,6 +66,14 @@ static void (^Settle(RCTPromiseResolveBlock resolve, RCTPromiseRejectBlock rejec
   [SentinelVpnManager.shared completeProfile:id json:provisioningJson done:Settle(resolve, reject)];
 }
 
+- (void)enrollWithInvite:(NSString *)inviteJson
+                    name:(NSString *)name
+                 resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject
+{
+  [SentinelVpnManager.shared enrollWithInvite:inviteJson name:name done:Settle(resolve, reject)];
+}
+
 - (void)selectProfile:(NSString *)id resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   [SentinelVpnManager.shared selectProfile:id done:Settle(resolve, reject)];

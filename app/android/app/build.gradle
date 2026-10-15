@@ -57,7 +57,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -78,12 +78,20 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.sentinelvpn"
+
+    packaging {
+        jniLibs {
+            // Root-only wg / wg-quick binaries of the WireGuard library; we only use the
+            // userspace GoBackend, so do not ship them (smaller APK, less attack surface).
+            excludes += ["**/libwg.so", "**/libwg-quick.so"]
+        }
+    }
     defaultConfig {
         applicationId "com.sentinelvpn"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
-        versionName "1.0"
+        versionName "1.0.0"
     }
     signingConfigs {
         if (project.hasProperty("SENTINEL_UPLOAD_STORE_FILE")) {
@@ -112,6 +120,7 @@ android {
                 signingConfig signingConfigs.release
             }
             minifyEnabled enableProguardInReleaseBuilds
+            shrinkResources enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }

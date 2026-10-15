@@ -25,6 +25,7 @@ export interface VpnProvider {
   completeProfile(id: string, provisioningJson: string): Promise<Profile>;
   deleteProfile(id: string): Promise<void>;
   selectProfile(id: string): Promise<void>;
+  enrollWithInvite(inviteJson: string, name: string): Promise<Profile>;
   requestPermission(): Promise<boolean>;
   connect(profileId: string): Promise<void>;
   disconnect(): Promise<void>;
@@ -88,6 +89,10 @@ export class NativeVpnProvider implements VpnProvider {
 
   selectProfile(id: string) {
     return call(() => this.native.selectProfile(id));
+  }
+
+  enrollWithInvite(inviteJson: string, name: string) {
+    return call(async () => parseProfile(await this.native.enrollWithInvite(inviteJson, name)));
   }
 
   requestPermission() {
@@ -175,6 +180,9 @@ export class UnavailableVpnProvider implements VpnProvider {
     return this.fail();
   }
   selectProfile() {
+    return this.fail();
+  }
+  enrollWithInvite() {
     return this.fail();
   }
   deleteProfile() {

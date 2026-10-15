@@ -3,8 +3,8 @@ import type { DoctorCheckId, DoctorFix } from '../vpn/doctor';
 import type { VpnErrorCode, VpnPhase } from '../vpn/types';
 
 /**
- * Turkish UI strings. All user-facing text lives here so an English (or other)
- * dictionary can be added by implementing the same `Strings` shape.
+ * Turkish UI strings. All user-facing text lives here; `en.ts` implements the same
+ * `Strings` shape and the type checker keeps the two complete.
  */
 export const tr = {
   appName: 'Sentinel VPN',
@@ -85,6 +85,14 @@ export const tr = {
     CAMERA_PERMISSION_DENIED:
       'Kamera izni verilmedi. QR okutmak için izin ver veya bilgiyi elle yapıştır.',
     CAMERA_UNAVAILABLE: 'Kamera açılamadı. Bilgiyi elle yapıştırabilirsin.',
+    INVITE_INVALID: 'Bu bir Sentinel davet QR kodu değil ya da bozuk.',
+    ENROLL_REJECTED:
+      'Sunucu daveti kabul etmedi: davet kullanılmış, süresi dolmuş ya da iptal edilmiş. Sunucuda yeni bir davet oluştur.',
+    ENROLL_UNREACHABLE:
+      'Sunucunun kayıt servisine ulaşılamadı. İnternet bağlantını kontrol et; "VPN olmadan bağlantıları engelle" açıksa ve tünel kapalıysa önce bağlan veya bu ayarı geçici olarak kapat.',
+    ENROLL_PIN_MISMATCH:
+      'Bağlanılan sunucu davetteki sunucu değil (kimlik eşleşmedi). Bu ağda biri bağlantıya müdahale ediyor olabilir; işlem durduruldu.',
+    ENROLL_MISMATCH: 'Sunucunun gönderdiği bilgi davetteki sunucuya ait değil; işlem durduruldu.',
     UNKNOWN: 'Beklenmeyen bir hata oluştu.',
   } satisfies Record<VpnErrorCode, string>,
   provisioningIssues: {
@@ -139,6 +147,7 @@ export const tr = {
     active: 'Aktif',
     nameLabel: 'Profil adı',
     namePlaceholder: 'ör. Frankfurt test',
+    defaultName: 'Sunucu',
     step1Title: '1. Cihaz anahtarı oluşturuldu',
     step1Body:
       'Özel anahtar bu cihazda üretildi ve cihazdan hiç çıkmaz. Aşağıdaki AÇIK anahtarı sunucu yöneticisine ver:',
@@ -162,6 +171,45 @@ export const tr = {
     stealthAlways: 'Her zaman',
     stealthAutoHint: 'Önce normal WireGuard denenir; yanıt gelmezse otomatik geçer.',
     stealthAlwaysHint: 'Doğrudan gizlenmiş bağlantı kullanılır. Değişiklik bir sonraki bağlantıda geçerli olur.',
+    guideLink: 'Kendi sunucumu nasıl kurarım?',
+    inviteTitle: 'Davetle ekle (önerilen)',
+    inviteBody:
+      'Sunucuda "sentinel-peer invite" komutunu çalıştır ve çıkan QR kodu okut. Cihaz anahtarı bu telefonda üretilir; sunucuya yalnızca açık anahtar gider.',
+    scanInvite: 'Davet QR kodunu okut',
+    enrolling: 'Sunucuya kaydediliyor…',
+    manualTitle: 'Elle kur (SSH ile)',
+    notAnInvite:
+      'Bu QR bir davet değil, bir profilin sunucu bilgisi. Onu ilgili profilin 3. adımında okut ya da sunucuda "sentinel-peer invite" ile davet oluştur.',
+  },
+  guide: {
+    title: 'Kendi sunucunu kur',
+    subtitle: 'Yaklaşık 10 dakika, bir kez',
+    intro:
+      'Sentinel senin kontrol ettiğin bir sunucuya bağlanır. Herkese açık IP adresi olan küçük bir Linux sunucu (VPS) yeterli. Sentinel’in kurulum betiği onu sertleştirilmiş bir WireGuard sunucusuna çevirir.',
+    steps: [
+      {
+        title: 'Küçük bir sunucu kirala',
+        body: 'Herhangi bir sağlayıcı olur. Ubuntu 24.04 LTS seç; 1 vCPU ve 1 GB RAM yeterli. Hız için sana yakın bir konum seç.',
+      },
+      {
+        title: 'Kurulum betiğini çalıştır',
+        body: 'Sunucuya SSH ile bağlanıp aşağıdaki komutları çalıştır. Betik WireGuard’ı, güvenlik duvarını ve özel bir DNS çözümleyiciyi kurar; trafik ve DNS kaydı tutmaz.',
+      },
+      {
+        title: 'Bu telefonu ekle',
+        body: 'Sunucular sekmesinde bir profil oluştur. Uygulama yalnızca açık anahtarını içeren bir komut gösterir; onu sunucuda çalıştır.',
+      },
+      {
+        title: 'QR kodu okut',
+        body: 'Sunucu bir QR kod gösterir. Uygulamada okut ve Bağlan’a dokun. Uygulama yalnızca doğrulayabildiğini söyler.',
+      },
+    ],
+    commandsTitle: 'Sunucu komutları',
+    commandsNote:
+      'vpn.example.com yerine sunucunun alan adını veya herkese açık IP’sini yaz. Bir betiği root olarak çalıştırmadan önce incele: paket düz metindir ve açılmadan önce SHA-256 özeti doğrulanır.',
+    safetyTitle: 'Başlamadan önce',
+    safety:
+      'Sunucuyu işleten taraf trafiğinin hangi adreslere gittiğini görebilir (HTTPS içeriğini göremez). Bu yüzden bu uygulama en iyi senin işlettiğin bir sunucuyla çalışır.',
   },
   protection: {
     title: 'Koruma ve Doğrulama',
@@ -212,6 +260,20 @@ export const tr = {
       'Bu uygulama reklam, analitik veya hata raporlama SDK’sı içermez. Hiçbir kullanım verisi gönderilmez.',
     dataLocation:
       'Profiller ve şifreli anahtarlar yalnızca bu cihazda saklanır ve sistem yedeklerine dahil edilmez.',
+    sectionAbout: 'Hakkında',
+    licenses: 'Açık kaynak lisansları',
+    privacyPolicy: 'Gizlilik politikası',
+    serverGuide: 'Sunucu kurulum rehberi',
+  },
+  licenses: {
+    title: 'Açık kaynak lisansları',
+    subtitle: 'Sentinel bu projelerin üzerine kurulu',
+    intro: 'Lisans metninin tamamını okumak için bir bileşene dokun.',
+    usedFor: 'Kullanım',
+  },
+  privacyPolicy: {
+    title: 'Gizlilik politikası',
+    subtitle: 'Kısa ve doğru',
   },
   onboarding: {
     title: 'Başlamadan önce',
@@ -332,6 +394,10 @@ export const tr = {
       return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
     },
     ms: (n: number) => `${Math.round(n)} ms`,
+    hoursMinutes: (h: number, m: string) => `${h} sa ${m} dk`,
+    minutesSeconds: (m: number, s: string) => `${m} dk ${s} sn`,
+    seconds: (s: number) => `${s} sn`,
+    ago: (d: string) => `${d} önce`,
   },
 };
 

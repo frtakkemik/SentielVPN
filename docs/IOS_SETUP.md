@@ -59,6 +59,13 @@ Verify each step against the README — do not trust this summary if they differ
 - What happens to traffic when the tunnel drops; then evaluate `includeAllNetworks`/`enforceRoutes` on `NETunnelProviderProtocol` before promising any kill switch on iOS.
 - `diagnostics` shows real handshake/bytes via `sendProviderMessage("stats")`.
 
+## 7. Release files to add to the targets
+- App target: `SentinelVPN/en.lproj` and `tr.lproj` (`Localizable.strings`, `InfoPlist.strings`) — drag into Xcode, tick the SentinelVPN target; Project > Info > Localizations must list English and Turkish.
+- App target: `SentinelVPN/Enroller.swift` and `Shared/Invite.swift` (invite enrollment; pinned TLS). Verify on device: scan an invite from `sentinel-peer invite`, and with a wrong pin (edit one character of the QR JSON) the app must show ENROLL_PIN_MISMATCH.
+- Extension target: `SentinelTunnel/PrivacyInfo.xcprivacy`. App target already has `SentinelVPN/PrivacyInfo.xcprivacy`.
+- Product > Archive, then Xcode Organizer > Generate Privacy Report: every required-reason API must be covered by the two manifests.
+- `ITSAppUsesNonExemptEncryption` is YES (standard crypto in a VPN); see `docs/store/APP_STORE.md` for the export-compliance steps.
+
 ## Known gaps in the iOS sources
 - Blocking-resistant mode (AmneziaWG, ADR 0004) is Android-only; iOS reports `hasStealth: false` and only tries WireGuard plus `altPorts`. Integrating amneziawg-apple needs a macOS build and an on-device memory check of the extension.
 - `alwaysOn`/`lockdown` diagnostics are reported as `unknown` (no reliable public API).

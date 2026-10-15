@@ -6,6 +6,15 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>tr</string>
+	</array>
+	<!-- Standard crypto (WireGuard: Curve25519, ChaCha20-Poly1305) for a VPN: not exempt. Requires the
+	     annual BIS self-classification report; see docs/store/APP_STORE.md. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Sentinel VPN</string>
 	<key>CFBundleExecutable</key>

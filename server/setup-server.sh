@@ -11,6 +11,7 @@
 # Optional: WAN_IF=eth0 WG_PORT=51820 SSH_PORT=22 ENABLE_IPV6=auto|0|1 PROBE_PORT=8787 MTU=1280
 #           ALT_PORTS="443" (space-separated extra UDP ports for WireGuard; "" disables)
 #           VOLATILE_JOURNAL=1|0 (0 keeps the host's existing journald settings)
+#           ENROLL_ENABLE=1|0 ENROLL_PORT=443 (TCP; one-time invite enrollment, see sentinel-peer invite)
 # Debian derivatives (Parrot, Kali, Mint…) need ALLOW_UNTESTED_OS=1 — see docs/OPERATIONS.md.
 set -euo pipefail
 
@@ -34,7 +35,7 @@ CONF_DIR=/etc/sentinel
 ENV_FILE=$CONF_DIR/server.env
 
 # ---------- configuration (persisted so sentinel-peer can read it) ----------
-CONFIG_VARS=(WAN_IF WG_PORT SSH_PORT PROBE_PORT MTU ENABLE_IPV6 PUBLIC_ENDPOINT PUBLIC_IPV4 PUBLIC_IPV6 ALT_PORTS AWG_ENABLE AWG_PORT)
+CONFIG_VARS=(WAN_IF WG_PORT SSH_PORT PROBE_PORT MTU ENABLE_IPV6 PUBLIC_ENDPOINT PUBLIC_IPV4 PUBLIC_IPV6 ALT_PORTS AWG_ENABLE AWG_PORT ENROLL_ENABLE ENROLL_PORT)
 if [[ -f $ENV_FILE ]]; then
   info "loading existing $ENV_FILE (variables set on the command line take precedence)"
   # Remember what the caller passed so the saved file cannot silently override it
@@ -76,6 +77,11 @@ AWG_NET6=fd66:66:67::/64
 AWG_GW6=fd66:66:67::1
 AWG_ENV=/etc/sentinel/awg.env
 
+# Invite enrollment (TLS on TCP, pinned by the app): phones register their own public key
+# with a one-time invite instead of an SSH session per device. ENROLL_ENABLE=0 disables it.
+ENROLL_ENABLE=${ENROLL_ENABLE:-1}
+ENROLL_PORT=${ENROLL_PORT:-443}
+
 [[ -n $WAN_IF ]] || die "could not detect WAN interface; set WAN_IF"
 ip link show "$WAN_IF" >/dev/null 2>&1 || die "WAN_IF=$WAN_IF does not exist"
 [[ -n $PUBLIC_ENDPOINT ]] || die "set PUBLIC_ENDPOINT (DNS name or public IP clients connect to)"
@@ -86,6 +92,8 @@ for p in $ALT_PORTS; do
     die "invalid ALT_PORTS entry: $p"
 done
 (( $(wc -w <<<"$ALT_PORTS") <= 3 )) || die "at most 3 ALT_PORTS"
+[[ $ENROLL_PORT =~ ^[0-9]+$ ]] && (( ENROLL_PORT >= 1 && ENROLL_PORT <= 65535 && ENROLL_PORT != SSH_PORT )) ||
+  die "invalid ENROLL_PORT"
 
 if [[ -z $PUBLIC_IPV4 ]]; then
   # Never ask a third-party "what is my IP" service; use the interface address if it is public.
@@ -123,6 +131,8 @@ PUBLIC_IPV6=$PUBLIC_IPV6
 ALT_PORTS="$ALT_PORTS"
 AWG_ENABLE=$AWG_ENABLE
 AWG_PORT=$AWG_PORT
+ENROLL_ENABLE=$ENROLL_ENABLE
+ENROLL_PORT=$ENROLL_PORT
 EOF
 chmod 0644 "$ENV_FILE"   # contains no secrets; read by the probe service
 umask 022
@@ -149,6 +159,13 @@ modprobe wireguard 2>/dev/null || die "kernel has no WireGuard module (Linux >= 
 if ss -H -lun "sport = :$WG_PORT" | grep -q .; then
   [[ -f /etc/wireguard/wg0.conf ]] || die "UDP port $WG_PORT is already in use by another program"
 fi
+if [[ $ENROLL_ENABLE == 1 ]]; then
+  # A listener is fine only if it is our own enrollment service (re-run).
+  own_pid=$(systemctl show -p MainPID --value sentinel-enroll 2>/dev/null || echo 0)
+  if ss -H -ltnp "sport = :$ENROLL_PORT" | grep -v "pid=$own_pid," | grep -q .; then
+    die "TCP port $ENROLL_PORT is in use by another program; set ENROLL_PORT or ENROLL_ENABLE=0"
+  fi
+fi
 # unbound must bind 10.66.66.1:53; a resolver bound to the wildcard address blocks that.
 # Loopback-only resolvers (systemd-resolved 127.0.0.53, dnsmasq on 127.0.0.1) are fine.
 if ss -H -lnp "sport = :53" | awk '{print $4, $NF}' | grep -E '^(0\.0\.0\.0|\*|\[::\]):53 ' | grep -qv unbound; then
@@ -159,7 +176,7 @@ fi
 info "installing packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-PKGS=(wireguard-tools nftables unbound python3 qrencode)
+PKGS=(wireguard-tools nftables unbound python3 qrencode openssl)
 # unattended-upgrades is configured for Ubuntu/Debian origins; derivatives use their own updater.
 [[ ${ID} == ubuntu || ${ID} == debian ]] && PKGS+=(unattended-upgrades)
 apt-get install -y -qq "${PKGS[@]}" >/dev/null
@@ -339,6 +356,27 @@ install -m 0755 "$SCRIPT_DIR/sentinel-probe.py" /usr/local/lib/sentinel/sentinel
 install -m 0755 "$SCRIPT_DIR/sentinel-peer.sh" /usr/local/sbin/sentinel-peer
 install -m 0644 "$SCRIPT_DIR/sentinel-probe.service" /etc/systemd/system/sentinel-probe.service
 
+# ---------- invite enrollment ----------
+if [[ $ENROLL_ENABLE == 1 ]]; then
+  info "installing enrollment service (tcp/$ENROLL_PORT)"
+  install -m 0755 "$SCRIPT_DIR/sentinel-enroll.py" /usr/local/lib/sentinel/sentinel-enroll.py
+  install -m 0644 "$SCRIPT_DIR/sentinel-enroll.service" /etc/systemd/system/sentinel-enroll.service
+  install -d -m 0700 $CONF_DIR/invites
+  # Self-signed on purpose: the app pins this key's SHA-256 from the invite QR, so no CA is
+  # involved. The certificate still names PUBLIC_ENDPOINT (SAN) so clients keep the platform's
+  # standard hostname check instead of disabling it. Regenerated only when the endpoint
+  # changes; that invalidates open invites, never enrolled devices.
+  if [[ $PUBLIC_ENDPOINT =~ ^[0-9.]+$ || $PUBLIC_ENDPOINT == *:* ]]; then SAN="IP:$PUBLIC_ENDPOINT"; else SAN="DNS:$PUBLIC_ENDPOINT"; fi
+  if [[ ! -f $CONF_DIR/enroll.key || "$(cat $CONF_DIR/enroll.san 2>/dev/null)" != "$SAN" ]]; then
+    info "generating enrollment certificate for $SAN"
+    (umask 077; openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+      -subj "/CN=sentinel-enroll" -addext "subjectAltName=$SAN" \
+      -keyout $CONF_DIR/enroll.key -out $CONF_DIR/enroll.crt 2>/dev/null)
+    chmod 0644 $CONF_DIR/enroll.crt
+    echo "$SAN" > $CONF_DIR/enroll.san
+  fi
+fi
+
 # ---------- firewall with automatic rollback ----------
 info "rendering nftables ruleset"
 RULES=$(mktemp)
@@ -353,6 +391,14 @@ if [[ $AWG_ENABLE == 1 ]]; then
   TUN_GWS4="$TUN_GWS4, $AWG_GW4"
   TUN_NETS6="$TUN_NETS6, $AWG_NET6"
   AWG_INPUT="udp dport $AWG_PORT accept"
+fi
+ENROLL_INPUT=""
+if [[ $ENROLL_ENABLE == 1 ]]; then
+  # Per-source rate limit on new connections; invites are 256-bit, this only bounds load.
+  # Also reachable from inside a tunnel: a phone already connected to this server (e.g.
+  # with "Block connections without VPN") enrolls a second profile through the tunnel.
+  ENROLL_INPUT="tcp dport $ENROLL_PORT ct state new meter enroll_rate { ip saddr limit rate 6/minute burst 6 packets } accept"
+  ENROLL_INPUT="$ENROLL_INPUT; tcp dport $ENROLL_PORT ct state new meter enroll_rate6 { ip6 saddr limit rate 6/minute burst 6 packets } accept"
 fi
 V6_FORWARD=""
 V6_NAT=""
@@ -371,7 +417,7 @@ sed -e "s|@WAN_IF@|$WAN_IF|g" -e "s|@WG_IF@|$WG_IF|g" -e "s|@WG_PORT@|$WG_PORT|g
     -e "s|@WG_NET4@|$WG_NET4|g" -e "s|@WG_NET6@|$WG_NET6|g" \
     -e "s|@WG_GW4@|$WG_GW4|g" \
     -e "s|@TUN_IFS@|$TUN_IFS|g" -e "s|@TUN_NETS4@|$TUN_NETS4|g" -e "s|@TUN_GWS4@|$TUN_GWS4|g" \
-    -e "s|@AWG_INPUT@|$AWG_INPUT|g" \
+    -e "s|@AWG_INPUT@|$AWG_INPUT|g" -e "s|@ENROLL_INPUT@|$ENROLL_INPUT|g" \
     -e "s|@V6_FORWARD@|$V6_FORWARD|g" -e "s|@V6_NAT@|$V6_NAT|g" \
     "$SCRIPT_DIR/nftables-sentinel.nft" > "$RULES"
 nft -c -f "$RULES" || die "rendered ruleset failed validation; nothing applied"
@@ -411,7 +457,14 @@ fi
 systemctl restart unbound
 systemctl enable --quiet --now sentinel-probe
 systemctl restart sentinel-probe
+if [[ $ENROLL_ENABLE == 1 ]]; then
+  systemctl enable --quiet --now sentinel-enroll
+  systemctl restart sentinel-enroll
+else
+  systemctl disable --quiet --now sentinel-enroll 2>/dev/null || true
+fi
 
 info "done."
 echo "Server public key: $(cat /etc/wireguard/$WG_IF.pub)"
 echo "Add a device:      sentinel-peer add <CLIENT_PUBLIC_KEY> <label>"
+[[ $ENROLL_ENABLE == 1 ]] && echo "Or invite a phone: sentinel-peer invite <label>   (one-time QR, tcp/$ENROLL_PORT)"

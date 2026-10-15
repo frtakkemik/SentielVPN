@@ -51,6 +51,7 @@ export interface VpnContextValue {
   runProbe(): Promise<ProbeResult | null>;
   refreshProfiles(): Promise<Profile[]>;
   createDraftProfile(name: string): Promise<Profile>;
+  enrollWithInvite(inviteJson: string, name: string): Promise<Profile>;
   completeProfile(id: string, json: string): Promise<Profile>;
   deleteProfile(id: string): Promise<void>;
   openSystemVpnSettings(): void;
@@ -296,6 +297,16 @@ export function VpnProviderRoot({
     }
   }, [provider, selectedProfile, state.status?.tunnel]);
 
+  const enrollWithInvite = useCallback(
+    async (inviteJson: string, name: string) => {
+      const p = await provider.enrollWithInvite(inviteJson, name);
+      await refreshProfiles();
+      setSelectedId(p.id);
+      return p;
+    },
+    [provider, refreshProfiles],
+  );
+
   const createDraftProfile = useCallback(
     async (name: string) => {
       const p = await provider.createDraftProfile(name);
@@ -349,6 +360,7 @@ export function VpnProviderRoot({
       runProbe,
       refreshProfiles,
       createDraftProfile,
+      enrollWithInvite,
       completeProfile,
       deleteProfile,
       openSystemVpnSettings: () => provider.openSystemVpnSettings(),
@@ -375,6 +387,7 @@ export function VpnProviderRoot({
       runProbe,
       refreshProfiles,
       createDraftProfile,
+      enrollWithInvite,
       completeProfile,
       deleteProfile,
     ],

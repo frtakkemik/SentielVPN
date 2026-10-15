@@ -31,3 +31,6 @@ build/
 *.aab
 *.ipa
 coverage/
+
+# Release bundles (published, not committed)
+dist/
