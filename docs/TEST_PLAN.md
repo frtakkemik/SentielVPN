@@ -3,7 +3,8 @@
 Legend: ✅ passed (with evidence) · ❌ failed · ⏳ not yet run · 🚫 blocked (reason)
 
 ## Automated
-n| Suite | Command | Status |
+
+| Suite | Command | Status |
 |---|---|---|
 | TypeScript strict typecheck | `cd app && npx tsc --noEmit` | ✅ (2026-10-15) |
 | Jest: state machine, provisioning, bridge guards, errors, redaction, app shell | `cd app && npx jest` | ✅ 61/61 (2026-10-15) |
