@@ -50,7 +50,7 @@ Verify each step against the README — do not trust this summary if they differ
 ## 5. Build & first run
 1. Build the extension alone first (fix compile errors there — it is small).
 2. Run the app on a device. Onboarding → Sunucular → create profile → `sentinel-peer add` on the server → paste JSON.
-3. Bağlan: iOS asks to "Add VPN Configurations" once.
+3. Connect: iOS asks to "Add VPN Configurations" once.
 4. Debug the extension: Xcode → Debug → Attach to Process → `SentinelTunnel`.
 
 ## 6. Verify (fill in TEST_PLAN.md, iOS column)

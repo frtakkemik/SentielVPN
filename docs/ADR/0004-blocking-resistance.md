@@ -1,4 +1,4 @@
-# ADR 0004 — Blocking-resistant mode ("Erişim engeli modu")
+# ADR 0004 — Blocking-resistant mode ("Erişim engeli modu" in the Turkish UI)
 
 Date: 2026-10-15 · Status: **accepted — A and B implemented on Android** (iOS: A only; B pending)
 
@@ -19,7 +19,7 @@ Date: 2026-10-15 · Status: **accepted — A and B implemented on Android** (iOS
 
 ## Decision
 1. **Now — A:** server additionally accepts WireGuard on UDP **443** (nftables redirect to the same `wg0`, no second key); provisioning v1 gains optional `altPorts`. The client tries the primary port, then alternates, and the Connection Doctor reports which one worked. No new dependency.
-2. **Next — B (the real "Erişim engeli modu"):** add AmneziaWG as a second backend.
+2. **Next — B (the real blocking-resistant mode):** add AmneziaWG as a second backend.
    - Server: run `amneziawg-go` on its own interface (`awg0`, UDP 51821, 10.66.67.0/24, fd66:66:67::/64). Implemented with the **same** server key as `wg0` (one identity to pin in the provisioning doc); `sentinel-peer add` registers the client public key on both.
    - Client: build the AmneziaWG Android tunnel library from a **pinned commit** (Go + NDK, reproducible build script in repo); the controller picks the backend per connection. Obfuscation parameters come from the signed/validated provisioning doc with strict bounds.
    - Automatic fallback: when the Doctor sees "no handshake" on plain WireGuard (likely blocking), offer one-tap switch; optional "auto" setting.
@@ -33,7 +33,7 @@ Date: 2026-10-15 · Status: **accepted — A and B implemented on Android** (iOS
 - Transport order per connect: last working transport first, then WireGuard primary port, alternate ports, AmneziaWG (5 s handshake wait each). Mode "Her zaman" uses AmneziaWG only.
 
 ## Honesty rules for the UI
-- Never say "undetectable" or "unblockable". Say: "Engellemeyi zorlaştırır; garanti değildir."
+- Never say "undetectable" or "unblockable". Say: "Makes blocking harder; it is not a guarantee." (TR: "Engellemeyi zorlaştırır; garanti değildir.")
 - Show which transport is active (WireGuard / WireGuard:443 / AmneziaWG) on the proof screen.
 - The Doctor reports the measured result of each attempt.
 

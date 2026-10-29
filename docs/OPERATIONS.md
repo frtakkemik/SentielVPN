@@ -42,7 +42,7 @@ sudo sentinel-peer add <CLIENT_PUBLIC_KEY> pixel8-firat
 ```
 The command draws a QR code in the terminal (via `qrencode`); scan it in the app (step 3 → "QR kodu okut"), or paste the printed single-line JSON. Re-print later with `sentinel-peer show <KEY>`.
 
-When the server gains a transport (e.g. AmneziaWG enabled later), run `sentinel-peer add <KEY> <label>` again for existing devices (it also registers them on `awg0`; `show` does not), then in the app use the server card's **Güncelle** button and scan the new QR. The device key does not change.
+When the server gains a transport (e.g. AmneziaWG enabled later), run `sentinel-peer add <KEY> <label>` again for existing devices (it also registers them on `awg0`; `show` does not), then in the app use the server card's **Update** button and scan the new QR. The device key does not change.
 
 ### Easier: invite a phone (no SSH per device)
 ```bash

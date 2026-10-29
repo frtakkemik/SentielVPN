@@ -1,77 +1,77 @@
-# Yayın Planı — v1.0 (Google Play + App Store)
+# Release Plan — v1.0 (Google Play + App Store)
 
-Karar (2026-10-15): **v1 = "kendi sunucunu getir" (BYO)**. Uygulama ücretsiz; hesap, ödeme, backend yok. Kullanıcı kendi sunucusunu `server/setup-server.sh` ile kurar ve QR ile ekler. **v2 = hizmet** (biz sunucu işletiriz + abonelik); ayrı bir karar ve iş paketi.
-Diller: Türkçe + İngilizce (cihaz diline göre). Şirket: henüz yok.
+Decision (2026-10-15): **v1 = "bring your own server" (BYO)**. The app is free; no accounts, payments or backend. Users set up their own server with `server/setup-server.sh` and add it by QR. **v2 = service** (we run servers + subscription); a separate decision and work package.
+Languages: Turkish + English (follows the device language). Company: none yet.
 
-Durum işaretleri: ✅ bitti · 🔧 kod tarafında yapılıyor · 👤 senin yapman gereken · ⏳ bekliyor
+Status markers: ✅ done · 🔧 in progress in code · 👤 owner action · ⏳ waiting
 
-## 1. Senin yapman gerekenler (kodla çözülemez)
+## 1. Owner actions (cannot be solved in code)
 
-| # | İş | Neden | Not |
+| # | Task | Why | Note |
 |---|---|---|---|
-| U1 | 👤 **Şirket kur** (limited önerilir) | Apple ve Google VPN uygulamalarını yalnızca kurumsal hesaplardan kabul eder | Şahıs şirketinin "organization" olarak kabulü belirsiz; mali müşavirle doğrula |
-| U2 | 👤 **D-U-N-S numarası** al | Apple kurumsal hesabı ve Google kurum doğrulaması için | Ücretsiz; Apple'ın D-U-N-S arama sayfasından başvurulur, birkaç gün–birkaç hafta sürer |
-| U3 | 👤 **Apple Developer Program** (kurumsal, 99 USD/yıl) | App Store | Yasal yetkili kişi başvurmalı |
-| U4 | 👤 **Google Play Console** (kurumsal, 25 USD tek sefer) + kurum doğrulaması | Play | Yeni kişisel hesaplar için 12 test kullanıcısı / 14 gün kapalı test zorunluluğu kurumsal hesapta yok |
-| U5 | 👤 **Alan adı + basit web sitesi** | Gizlilik politikası URL'si, destek e-postası, sunucu kurulum rehberi zorunlu | `docs/legal/` altındaki metinler oraya konur |
-| U6 | 👤 **Hukuki görüş** (BTK / 5651, engel aşma özelliği) | Türkiye mağazalarında risk; LEGAL_NOTES soru 4 | "Erişim engeli modu"nu TR mağaza sürümünde açıp açmama kararı buna bağlı |
-| U7 | 👤 **Herkese açık bir test VPS'i** (ör. Hetzner, ~5 €/ay) | (a) mağaza incelemecileri için çalışan demo sunucu zorunlu, (b) A4 gerçek çıkış testi, (c) gerçek DPI testi | Kurulumu ben yaparım, sen hesabı açarsın |
-| U8 | 👤 **Mac + gerçek iPhone** ile iOS derleme ve test | iOS hiç derlenmedi | `docs/IOS_SETUP.md` |
-| U9 | 👤 **Upload anahtarı** oluştur ve sakla (komut aşağıda) | Play App Signing | Anahtar asla repoya girmez |
-| U10 | 👤 **İsim kontrolü**: "Sentinel VPN" adının mağazalarda ve marka sicillerinde (TÜRKPATENT, EUIPO, USPTO) boş olduğunu doğrula | Aynı adlı uygulama/marka varsa ret veya hukuki risk | Gerekirse isim değişir; kodda: `app_name`, `appName` |
-| U11 | 👤 **Proje lisansı kararı** (kapalı / açık kaynak) | Sunucu paketi herkese dağıtılacak; kullanıcı root olarak çalıştıracağı betiği inceleyebilmeli | Açık kaynak güveni artırır; karar senin |
-| U12 | 👤 `app/src/config/release.ts` değerlerini doldur (yayıncı adı, e-posta, gizlilik URL'si, indirme adresi) | Uygulama içi gizlilik politikası ve rehber komutları | `RELEASE=1 npx jest legal` doldurulana kadar başarısız olur |
+| U1 | 👤 **Form a company** (limited company recommended) | Apple and Google accept VPN apps only from organization accounts | Unclear whether a sole proprietorship counts as an "organization"; confirm with an accountant |
+| U2 | 👤 Get a **D-U-N-S number** | For the Apple organization account and Google organization verification | Free; apply via Apple's D-U-N-S lookup page; takes a few days to a few weeks |
+| U3 | 👤 **Apple Developer Program** (organization, USD 99/year) | App Store | Must be applied for by a legally authorized person |
+| U4 | 👤 **Google Play Console** (organization, USD 25 one-off) + organization verification | Play | The 12 testers / 14 days closed-testing requirement for new personal accounts does not apply to organization accounts |
+| U5 | 👤 **Domain + simple website** | Privacy policy URL, support e-mail and server setup guide are required | The texts under `docs/legal/` go there |
+| U6 | 👤 **Legal opinion** (BTK / Law 5651, censorship circumvention feature) | Risk in Turkish stores; LEGAL_NOTES question 4 | Whether to enable blocking-resistant mode in the Turkish store build depends on this |
+| U7 | 👤 **A public test VPS** (e.g. Hetzner, ~€5/month) | (a) a working demo server is required for store reviewers, (b) real A4 egress test, (c) real DPI test | Setup is done in code/scripts; the owner opens the account |
+| U8 | 👤 iOS build and test on a **Mac + real iPhone** | iOS has never been built | `docs/IOS_SETUP.md` |
+| U9 | 👤 Create and store the **upload key** (command below) | Play App Signing | The key never enters the repo |
+| U10 | 👤 **Name check**: confirm "Sentinel VPN" is free in the stores and trademark registers (TÜRKPATENT, EUIPO, USPTO) | An app/trademark with the same name means rejection or legal risk | Rename if needed; in code: `app_name`, `appName` |
+| U11 | 👤 **Project license decision** (closed / open source) | The server package will be distributed to everyone; users must be able to inspect a script they run as root | Open source increases trust; owner's decision |
+| U12 | 👤 Fill in `app/src/config/release.ts` (publisher name, e-mail, privacy URL, download address) | In-app privacy policy and guide commands | `RELEASE=1 npx jest legal` fails until filled in |
 
-Upload anahtarı (Windows, repo dışında):
+Upload key (Windows, outside the repo):
 ```powershell
 & "C:\Android\jdk17\bin\keytool.exe" -genkeypair -v -keystore C:\Android\keys\sentinel-upload.jks -alias sentinel-upload -keyalg RSA -keysize 4096 -validity 10000
 ```
-Sonra `%USERPROFILE%\.gradle\gradle.properties` içine `SENTINEL_UPLOAD_STORE_FILE`, `SENTINEL_UPLOAD_STORE_PASSWORD`, `SENTINEL_UPLOAD_KEY_ALIAS`, `SENTINEL_UPLOAD_KEY_PASSWORD`.
+Then put `SENTINEL_UPLOAD_STORE_FILE`, `SENTINEL_UPLOAD_STORE_PASSWORD`, `SENTINEL_UPLOAD_KEY_ALIAS`, `SENTINEL_UPLOAD_KEY_PASSWORD` in `%USERPROFILE%\.gradle\gradle.properties`.
 
-## 2. Mağaza gereksinimleri (kod/doküman tarafı)
+## 2. Store requirements (code/docs side)
 
 ### Google Play
-| # | Gereksinim | Durum |
+| # | Requirement | Status |
 |---|---|---|
-| P1 | Hedef API 35+ (biz 36) | ✅ |
-| P2 | 16 KB sayfa hizalı native kütüphaneler (Android 15+ cihazlar) | ✅ tüm .so dosyaları 0x4000 hizalı (2026-10-15 kontrol) |
-| P3 | AAB + Play App Signing, R8 küçültme | ✅ R8 + kaynak küçültme açık; release APK derlendi, JNI sınıfları korunuyor (dexdump), 16 KB zipalign OK · ⏳ cihazda deneme |
-| P4 | **VpnService beyan formu**: VPN çekirdek işlev, trafik toplanmıyor/satılmıyor, kısa demo videosu | ✅ metin `docs/store/GOOGLE_PLAY.md`; video 👤 |
-| P5 | **Veri güvenliği formu**: veri toplanmıyor/paylaşılmıyor; kamera yalnızca cihazda QR için | ✅ `docs/store/GOOGLE_PLAY.md` |
-| P6 | Gizlilik politikası URL'si | ✅ metin (uygulama içi + `docs/legal/`) · 👤 yayınlama (U5) |
-| P7 | İnceleme için erişim talimatı + demo sunucu profili | ✅ E10 davet akışı (talimat `docs/store/`) · ⏳ U7 inceleme sunucusu |
-| P8 | Uygulama ikonu 512×512, öne çıkan görsel 1024×500, ekran görüntüleri | 🔧 |
-| P9 | İçerik derecelendirme, hedef kitle (13+ önerilir) | ✅ cevaplar `docs/store/GOOGLE_PLAY.md` · 👤 formu doldur |
+| P1 | Target API 35+ (we use 36) | ✅ |
+| P2 | 16 KB page-aligned native libraries (Android 15+ devices) | ✅ all .so files 0x4000-aligned (checked 2026-10-15) |
+| P3 | AAB + Play App Signing, R8 shrinking | ✅ R8 + resource shrinking on; release APK built, JNI classes kept (dexdump), 16 KB zipalign OK · ⏳ on-device trial |
+| P4 | **VpnService declaration form**: VPN is core functionality, no traffic collected/sold, short demo video | ✅ text in `docs/store/GOOGLE_PLAY.md`; video 👤 |
+| P5 | **Data safety form**: no data collected/shared; camera only for on-device QR | ✅ `docs/store/GOOGLE_PLAY.md` |
+| P6 | Privacy policy URL | ✅ text (in-app + `docs/legal/`) · 👤 publishing (U5) |
+| P7 | Access instructions for review + demo server profile | ✅ E10 invite flow (instructions in `docs/store/`) · ⏳ U7 review server |
+| P8 | App icon 512×512, feature graphic 1024×500, screenshots | 🔧 |
+| P9 | Content rating, target audience (13+ recommended) | ✅ answers in `docs/store/GOOGLE_PLAY.md` · 👤 fill in the form |
 
 ### App Store
-| # | Gereksinim | Durum |
+| # | Requirement | Status |
 |---|---|---|
-| I1 | Kurumsal hesap (Kılavuz 5.4) | 👤 U1–U3 |
-| I2 | `PrivacyInfo.xcprivacy` (uygulama + eklenti; UserDefaults gerekçe kodu) | ✅ dosyalar · 👤 Xcode gizlilik raporuyla doğrula |
-| I3 | Gizlilik etiketi: "Data Not Collected" | ✅ `docs/store/APP_STORE.md` |
-| I4 | Şifreleme ihracat uyumu: standart şifreleme → `ITSAppUsesNonExemptEncryption = YES`, yıllık self-classification raporu (BIS) | ✅ plist · 👤 rapor |
-| I5 | İnceleme notları + demo sunucu | ⏳ U7 |
-| I6 | Gerçek cihazda test matrisi (TEST_PLAN iOS) | 👤 U8 |
+| I1 | Organization account (Guideline 5.4) | 👤 U1–U3 |
+| I2 | `PrivacyInfo.xcprivacy` (app + extension; UserDefaults reason code) | ✅ files · 👤 verify with the Xcode privacy report |
+| I3 | Privacy label: "Data Not Collected" | ✅ `docs/store/APP_STORE.md` |
+| I4 | Encryption export compliance: standard encryption → `ITSAppUsesNonExemptEncryption = YES`, annual self-classification report (BIS) | ✅ plist · 👤 report |
+| I5 | Review notes + demo server | ⏳ U7 |
+| I6 | Real-device test matrix (TEST_PLAN iOS) | 👤 U8 |
 
-## 3. Uygulama içi eksikler (benim tarafım)
+## 3. In-app gaps (code side)
 
-| # | İş | Durum |
+| # | Task | Status |
 |---|---|---|
-| E1 | Özgün uygulama ikonu (adaptive + monochrome) | ✅ (minSdk 26) · ⏳ 512 px mağaza ikonu |
-| E2 | Release derlemesi: R8 + kaynak küçültme, cihazda doğrulama | ✅ derleme · ⏳ cihaz |
-| E3 | Kullanılmayan root araçlarını (`libwg.so`, `libwg-quick.so`) APK'dan çıkar | ✅ |
-| E4 | İngilizce dil desteği (cihaz diline göre) | ✅ JS + native QR ekranı + Android 13 uygulama dili; şekil testi |
-| E5 | Hakkında + açık kaynak lisansları ekranı (lisans metinleriyle) | ✅ 23 bileşen, metinler `app/licenses/`, CI senkron kontrolü |
-| E6 | BYO sunucu kurulum rehberi (uygulama içi, adım adım) | ✅ + tekrarlanabilir sunucu paketi (`scripts/package-server.sh`, SHA-256) |
-| E7 | Gizlilik politikası (TR/EN) | ✅ uygulama içi + web kopyası (`scripts/gen-legal-md.js`) |
-| E10 | **QR davet akışı**: sunucu tek kullanımlık davet QR'ı üretir, uygulama okutunca açık anahtarını kendisi kaydeder (cihaz başına SSH yok; mağaza incelemesi için de gerekli) | ✅ Android cihazda uçtan uca (A20, H7) · iOS kodu yazıldı, derlenmedi |
-| E8 | Açık test maddeleri | ✅ A14, H3, H6 · ⚠️ A7/A8 kısmen (gerçek mobil veri testi VPS ister) · ⏳ A10, A15, A24 |
-| E11 | Farklılaştırıcı özellikler: Güvenlik denetimi, Koruma geçmişi, Hızlı Ayarlar kutucuğu, Güvenilmeyen Wi-Fi uyarısı | ✅ Android cihazda (A21–A23) · A24 açık Wi-Fi'de denenecek · iOS'ta "desteklenmiyor" olarak raporlanır |
-| E12 | Mağaza görselleri: 512 px ikon, 1024×500 tanıtım | ✅ `docs/store/assets/` · 👤 ekran görüntüleri inceleme sunucusuyla |
-| E9 | iOS: AmneziaWG yok (v1'de yalnızca WireGuard + alternatif port) | bilinçli kapsam dışı |
+| E1 | Original app icon (adaptive + monochrome) | ✅ (minSdk 26) · ⏳ 512 px store icon |
+| E2 | Release build: R8 + resource shrinking, on-device verification | ✅ build · ⏳ device |
+| E3 | Remove unused root tools (`libwg.so`, `libwg-quick.so`) from the APK | ✅ |
+| E4 | English language support (follows the device language) | ✅ JS + native QR screen + Android 13 per-app language; shape test |
+| E5 | About + open-source licenses screen (with license texts) | ✅ 23 components, texts in `app/licenses/`, CI sync check |
+| E6 | BYO server setup guide (in-app, step by step) | ✅ + reproducible server package (`scripts/package-server.sh`, SHA-256) |
+| E7 | Privacy policy (TR/EN) | ✅ in-app + web copy (`scripts/gen-legal-md.js`) |
+| E10 | **QR invite flow**: the server generates a one-time invite QR; when the app scans it, it registers its own public key (no SSH per device; also needed for store review) | ✅ end to end on an Android device (A20, H7) · iOS code written, not built |
+| E8 | Open test items | ✅ A14, H3, H6 · ⚠️ A7/A8 partial (a real mobile-data test needs a VPS) · ⏳ A10, A15, A24 |
+| E11 | Differentiating features: Security audit, Protection history, Quick Settings tile, Untrusted Wi-Fi alert | ✅ on an Android device (A21–A23) · A24 to be tried on open Wi-Fi · reported as "not supported" on iOS |
+| E12 | Store graphics: 512 px icon, 1024×500 feature graphic | ✅ `docs/store/assets/` · 👤 screenshots with the review server |
+| E9 | iOS: no AmneziaWG (v1 is WireGuard + alternate port only) | deliberately out of scope |
 
-## 4. Sürüm sırası
-1. Kod eksikleri (E1–E7) → dahili test sürümü (Play "Internal testing")
-2. U7 VPS + demo profil → A4/A7–A15 testleri herkese açık ağda
-3. U1–U4 hesaplar → kapalı test → üretim
+## 4. Release order
+1. Code gaps (E1–E7) → internal test build (Play "Internal testing")
+2. U7 VPS + demo profile → A4/A7–A15 tests on a public network
+3. U1–U4 accounts → closed testing → production
 4. iOS: U8 → TestFlight → App Store

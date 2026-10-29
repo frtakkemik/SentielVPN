@@ -76,7 +76,7 @@ Native reports raw tunnel state (`down|connecting|up|disconnecting`) with a mono
 | reconnecting | tunnel up, last handshake ≥ 180 s (WireGuard REJECT_AFTER_TIME) |
 | disconnecting | native disconnecting or disconnect pending |
 
-Pressing "Bağlan" never produces `connected` by itself (tested).
+Pressing "Connect" never produces `connected` by itself (tested).
 
 ## Concurrency
 

@@ -32,10 +32,10 @@ Based on what Mullvad, Proton VPN, IVPN, Windscribe and Obscura ship (see `docs/
 **Tier 1 — cheap, high value, next after the first real tunnel**
 11. ✅ *(v1 done 2026-10-15, device-verified)* **QR provisioning** — `sentinel-peer add` also prints a QR (qrencode) of the public provisioning JSON; the app scans it instead of copy/paste. Camera permission only during scanning.
 12. **One-tap surfaces** — Android Quick Settings tile + home-screen widget; iOS Control Center control / widget. All show the same honest phase (never "protected" without a handshake).
-13. **Plain-language status notification** — "Korunuyorsun · doğrulandı 2 dk önce" / "Bağlantı koptu — trafiğin korunmuyor olabilir", with one action button.
+13. **Plain-language status notification** — "You are protected · verified 2 min ago" / "Connection lost — your traffic may not be protected", with one action button.
 14. **Kill-switch wizard + leak alarm** — guides the user to enable OS Always-on/Block-without-VPN (Android) and *verifies* the result via the diagnostics flags; alerts immediately when the tunnel drops unexpectedly.
 15. **Pause for N minutes** — temporary disconnect that reconnects automatically (avoids users turning the VPN off and forgetting).
-16. **Trust report ("Güven raporu")** — one screen/share sheet summarising what was verified in this session (handshake, probe, IPv6/DNS behaviour, versions), redacted.
+16. **Trust report** — one screen/share sheet summarising what was verified in this session (handshake, probe, IPv6/DNS behaviour, versions), redacted.
 
 **Tier 2 — after M4 control plane**
 17. **Blocking-resistant mode for Turkey** — auto-detect blocked WireGuard and switch to an obfuscated transport; QUIC/HTTP-3-mimicking transports (MASQUE family, as used by Obscura) are the leading candidate alongside AmneziaWG.
@@ -44,8 +44,8 @@ Based on what Mullvad, Proton VPN, IVPN, Windscribe and Obscura ship (see `docs/
 20. **Real tracker/malware blocking counters** — counts of domains actually blocked by the on-device/in-tunnel resolver (measured, not estimated).
 21. **Discreet app icon** — alternate icons for users at risk; check store policy.
 
-**Signature features (see FEATURES.md "Sentinel'e özgü 10 fikir")**
-24. ✅ *(v1 done 2026-10-15, device-verified: healthy + server-down scenarios)* **Connection Doctor** — automated diagnosis: connectivity, endpoint DNS, captive portal, UDP blocked, MTU probing; plain-Turkish verdict + one-tap fix (e.g. enable blocking-resistant mode). *Tier 1.*
+**Signature features (see FEATURES.md "10 ideas unique to Sentinel")**
+24. ✅ *(v1 done 2026-10-15, device-verified: healthy + server-down scenarios)* **Connection Doctor** — automated diagnosis: connectivity, endpoint DNS, captive portal, UDP blocked, MTU probing; plain-language verdict + one-tap fix (e.g. enable blocking-resistant mode). *Tier 1.*
 25. **"What does the server know about me?"** — live view of server-side state for this device (key fingerprint, tunnel IP, last handshake, created) + "Forget me" (revoke + delete). Needs M4 authenticated peer API. *Tier 2.*
 26. **Bring-your-own-server mode** — first-class support for user-run servers (the open-source `server/` scripts). Already the M2 model; keep it as a product feature. *Tier 1 (docs/UX).*
 27. **On-device protection history** — measured protected/unprotected intervals, local only, user can disable/clear. *Tier 1.*
@@ -63,6 +63,6 @@ Based on what Mullvad, Proton VPN, IVPN, Windscribe and Obscura ship (see `docs/
 ## Known follow-ups (small)
 - Android: enable R8 for release and verify WireGuard keeps working (consumer rules).
 - iOS: decide `includeAllNetworks` behaviour after device testing.
-- English strings (`src/i18n/en.ts`).
+- ✅ English strings (`src/i18n/en.ts`).
 - In-app licence screen.
 - CI workflow (lint, typecheck, jest, gradle build + unit tests, gitleaks, OSV-Scanner).

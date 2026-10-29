@@ -1,38 +1,38 @@
-# Sentinel VPN (çalışma adı)
+# Sentinel VPN (working title)
 
-İddialarını kanıtlayan, gizlilik öncelikli WireGuard VPN istemcisi: Android ve iOS, ortak React Native arayüzü.
+A privacy-first WireGuard VPN client that proves its claims: Android and iOS, with a shared React Native UI.
 
-> Bu bir geliştirme sürümüdür. Hangi özelliğin gerçekten test edildiği `docs/TEST_PLAN.md` içinde yazılıdır. Orada ✅ olmayan hiçbir şey doğrulanmış sayılmaz.
+> This is a development build. Which features have actually been tested is recorded in `docs/TEST_PLAN.md`. Nothing without a ✅ there counts as verified.
 
-## Durum
-| Parça | Durum |
+## Status
+| Part | Status |
 |---|---|
-| Uygulama kabuğu, state machine, Türkçe arayüz, unit testler | ✅ çalışıyor (Jest + tsc) |
-| Android WireGuard tüneli (VpnService + resmi wireguard-android) | debug APK derlendi ✅; gerçek cihaz + sunucu testi bekliyor |
-| iOS Packet Tunnel (WireGuardKit) | kaynak kod hazır, **Mac'te derlenmedi** — `docs/IOS_SETUP.md` |
-| Sunucu kurulumu (WireGuard, nftables, unbound, probe) | betikler hazır, **gerçek sunucuda çalıştırılmadı** — `docs/OPERATIONS.md` |
+| App shell, state machine, Turkish + English UI, unit tests | ✅ working (Jest + tsc) |
+| Android WireGuard tunnel (VpnService + official wireguard-android) | debug APK built ✅; real device + server test pending |
+| iOS Packet Tunnel (WireGuardKit) | source code ready, **not built on a Mac** — `docs/IOS_SETUP.md` |
+| Server setup (WireGuard, nftables, unbound, probe) | scripts ready, **not run on a real server** — `docs/OPERATIONS.md` |
 
-## Hızlı başlangıç
+## Quick start
 ```bash
 cd app
 npm ci
 npx tsc --noEmit && npx jest
 ```
-Android (bu Windows makinesinde kullanıcı yolunda "ı" olduğu için ASCII araç zinciri kullanılır):
+Android (on Windows machines whose user path contains non-ASCII characters, use the ASCII toolchain via a drive alias):
 ```powershell
-subst S: "C:\Users\FıratAkkemik\Desktop\User\vpnapp"
+subst S: "<repo path>"
 . S:\scripts\android-env.ps1
 cd S:\app\android
 .\gradlew.bat assembleDebug
 adb install app\build\outputs\apk\debug\app-debug.apk
 ```
-Debug APK'yı çalıştırmak için ayrıca Metro gerekir: `cd S:\app; npx react-native start`, sonra `adb reverse tcp:8081 tcp:8081`.
+Running the debug APK also needs Metro: `cd S:\app; npx react-native start`, then `adb reverse tcp:8081 tcp:8081`.
 
-## İlk gerçek bağlantı
-1. Ubuntu 24.04 bir sunucuda `server/setup-server.sh` çalıştır (`docs/OPERATIONS.md`).
-2. Uygulamada Sunucular → isim → Devam → açık anahtarı kopyala.
-3. Sunucuda `sudo sentinel-peer add <AÇIK_ANAHTAR> telefonum`.
-4. Çıkan tek satır JSON'u uygulamaya yapıştır → Ana Sayfa → Bağlan → Koruma ekranında doğrulamayı kontrol et.
+## First real connection
+1. Run `server/setup-server.sh` on an Ubuntu 24.04 server (`docs/OPERATIONS.md`).
+2. In the app: Servers → name → Continue → copy the public key.
+3. On the server: `sudo sentinel-peer add <PUBLIC_KEY> my-phone`.
+4. Paste the single-line JSON it prints into the app → Home → Connect → check the verification on the Protection screen.
 
-## Dokümanlar
+## Documentation
 `docs/ARCHITECTURE.md` · `docs/THREAT_MODEL.md` · `docs/PRIVACY_MODEL.md` · `docs/TEST_PLAN.md` · `docs/OPERATIONS.md` · `docs/STORE_COMPLIANCE.md` · `docs/LEGAL_NOTES.md` · `docs/ROADMAP.md` · `docs/IOS_SETUP.md` · `docs/ADR/`
